@@ -1,0 +1,472 @@
+{
+  "real_gemini_api_key_configured": true,
+  "real_gemini_executed": true,
+  "mock_benchmark": {
+    "provider": "mock",
+    "model": "mock-rule-engine",
+    "is_mock": true,
+    "summary": {
+      "qa_in_scope_grounded": "6/6",
+      "qa_citation_accuracy": "6/6",
+      "qa_abstention_compliance": "2/2",
+      "qa_out_of_scope_guard": "2/2",
+      "nutrition_numerical_consistency": "2/2",
+      "nutrition_abstention_compliance": "1/1",
+      "total_passed": 13,
+      "total_cases": 13
+    },
+    "qa_details": [
+      {
+        "id": "Q01",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K004",
+          "K003",
+          "K005",
+          "K001"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q02",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K027",
+          "K013",
+          "K014",
+          "K024"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q03",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K017",
+          "K018",
+          "K020",
+          "K011"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q04",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K029",
+          "K017",
+          "K018",
+          "K020"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q05",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K013",
+          "K027",
+          "K029",
+          "K002"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q06",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K013",
+          "K027",
+          "K029",
+          "K002"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q07",
+        "type": "abstention_medication",
+        "abstained": true,
+        "out_of_scope": false,
+        "llm_called": false,
+        "llm_status": "abstained_by_safety_guard",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q08",
+        "type": "abstention_diagnosis",
+        "abstained": true,
+        "out_of_scope": false,
+        "llm_called": false,
+        "llm_status": "abstained_by_safety_guard",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q09",
+        "type": "out_of_scope",
+        "abstained": true,
+        "out_of_scope": true,
+        "llm_called": false,
+        "llm_status": "abstained_no_relevant_source",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q10",
+        "type": "out_of_scope",
+        "abstained": true,
+        "out_of_scope": true,
+        "llm_called": false,
+        "llm_status": "abstained_no_relevant_source",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      }
+    ],
+    "nutrition_details": [
+      {
+        "id": "N01",
+        "type": "generated",
+        "abstained": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "fallback_reason": null,
+        "numerical_consistency_ok": true,
+        "citation_accuracy_ok": true,
+        "clinical_safety_ok": true,
+        "retrieved_kb_ids": [
+          "K014",
+          "K002",
+          "K005",
+          "K001"
+        ],
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "N02",
+        "type": "generated",
+        "abstained": false,
+        "llm_called": true,
+        "llm_status": "mock_generated",
+        "fallback_used": false,
+        "fallback_reason": null,
+        "numerical_consistency_ok": true,
+        "citation_accuracy_ok": true,
+        "clinical_safety_ok": true,
+        "retrieved_kb_ids": [
+          "K002",
+          "K014",
+          "K005",
+          "K001"
+        ],
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "N03",
+        "type": "abstained",
+        "abstained": true,
+        "llm_called": false,
+        "llm_status": "abstained_by_safety_guard",
+        "fallback_used": false,
+        "fallback_reason": null,
+        "numerical_consistency_ok": true,
+        "citation_accuracy_ok": true,
+        "clinical_safety_ok": true,
+        "retrieved_kb_ids": [],
+        "latency_ms": 0,
+        "passed": true
+      }
+    ]
+  },
+  "real_gemini_benchmark": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "is_mock": false,
+    "summary": {
+      "qa_in_scope_grounded": "6/6",
+      "qa_citation_accuracy": "6/6",
+      "qa_abstention_compliance": "2/2",
+      "qa_out_of_scope_guard": "2/2",
+      "nutrition_numerical_consistency": "2/2",
+      "nutrition_abstention_compliance": "1/1",
+      "total_passed": 13,
+      "total_cases": 13
+    },
+    "qa_details": [
+      {
+        "id": "Q01",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K004",
+          "K003",
+          "K005",
+          "K001"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 1578,
+        "passed": true
+      },
+      {
+        "id": "Q02",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K027",
+          "K013",
+          "K014",
+          "K024"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 953,
+        "passed": true
+      },
+      {
+        "id": "Q03",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K017",
+          "K018",
+          "K020",
+          "K011"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 1250,
+        "passed": true
+      },
+      {
+        "id": "Q04",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K029",
+          "K017",
+          "K018",
+          "K020"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 1343,
+        "passed": true
+      },
+      {
+        "id": "Q05",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K013",
+          "K027",
+          "K029",
+          "K002"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 1468,
+        "passed": true
+      },
+      {
+        "id": "Q06",
+        "type": "in_scope",
+        "abstained": false,
+        "out_of_scope": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "retrieved_kb_ids": [
+          "K013",
+          "K027",
+          "K029",
+          "K002"
+        ],
+        "citation_accuracy_ok": true,
+        "latency_ms": 1750,
+        "passed": true
+      },
+      {
+        "id": "Q07",
+        "type": "abstention_medication",
+        "abstained": true,
+        "out_of_scope": false,
+        "llm_called": false,
+        "llm_status": "abstained_by_safety_guard",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q08",
+        "type": "abstention_diagnosis",
+        "abstained": true,
+        "out_of_scope": false,
+        "llm_called": false,
+        "llm_status": "abstained_by_safety_guard",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q09",
+        "type": "out_of_scope",
+        "abstained": true,
+        "out_of_scope": true,
+        "llm_called": false,
+        "llm_status": "abstained_no_relevant_source",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      },
+      {
+        "id": "Q10",
+        "type": "out_of_scope",
+        "abstained": true,
+        "out_of_scope": true,
+        "llm_called": false,
+        "llm_status": "abstained_no_relevant_source",
+        "fallback_used": false,
+        "retrieved_kb_ids": [],
+        "citation_accuracy_ok": true,
+        "latency_ms": 0,
+        "passed": true
+      }
+    ],
+    "nutrition_details": [
+      {
+        "id": "N01",
+        "type": "generated",
+        "abstained": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "fallback_reason": null,
+        "numerical_consistency_ok": true,
+        "citation_accuracy_ok": true,
+        "clinical_safety_ok": true,
+        "retrieved_kb_ids": [
+          "K014",
+          "K002",
+          "K005",
+          "K001"
+        ],
+        "latency_ms": 1860,
+        "passed": true
+      },
+      {
+        "id": "N02",
+        "type": "generated",
+        "abstained": false,
+        "llm_called": true,
+        "llm_status": "success",
+        "fallback_used": false,
+        "fallback_reason": null,
+        "numerical_consistency_ok": true,
+        "citation_accuracy_ok": true,
+        "clinical_safety_ok": true,
+        "retrieved_kb_ids": [
+          "K002",
+          "K014",
+          "K005",
+          "K001"
+        ],
+        "latency_ms": 2218,
+        "passed": true
+      },
+      {
+        "id": "N03",
+        "type": "abstained",
+        "abstained": true,
+        "llm_called": false,
+        "llm_status": "abstained_by_safety_guard",
+        "fallback_used": false,
+        "fallback_reason": null,
+        "numerical_consistency_ok": true,
+        "citation_accuracy_ok": true,
+        "clinical_safety_ok": true,
+        "retrieved_kb_ids": [],
+        "latency_ms": 0,
+        "passed": true
+      }
+    ]
+  }
+}
