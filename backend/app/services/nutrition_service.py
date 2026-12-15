@@ -86,6 +86,59 @@ def _merge_allergens(
     return merged or None
 
 
+def _collect_recent_avoid_food_ids(
+    db: Session,
+    user_id: uuid.UUID,
+    target_date: Optional[date],
+    current_meal_type: str,
+) -> Set[uuid.UUID]:
+    """
+    Collect food IDs from recent recommendations (same target_date other meals, or recent 2 days)
+    to apply a soft diversity penalty without ever violating safety constraints.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=2)
+    stmt = (
+        select(MealRecommendation)
+        .where(
+            MealRecommendation.user_id == user_id,
+            MealRecommendation.generated_at >= cutoff,
+        )
+        .order_by(MealRecommendation.generated_at.desc())
+        .limit(12)
+    )
+    recent_records = db.scalars(stmt).all()
+    avoid_ids: Set[uuid.UUID] = set()
+    target_str = target_date.isoformat() if target_date is not None else None
+
+    for rec in recent_records:
+        res = rec.recommendation_result or {}
+        if res.get("status") != "generated":
+            continue
+        snap = rec.input_snapshot or {}
+        rec_date_str = snap.get("target_date")
+        # Always avoid repeating dishes across different meals on the same date,
+        # or from the previous day's same meal type
+        is_same_day_other_meal = (
+            target_str is not None
+            and rec_date_str == target_str
+            and rec.meal_type != current_meal_type
+        )
+        is_recent_other_day = target_str is None or (rec_date_str is not None and rec_date_str != target_str)
+        if not (is_same_day_other_meal or is_recent_other_day):
+            continue
+        for item in res.get("items") or []:
+            cat = (item.get("category") or "").lower()
+            if cat == "fat_oil":
+                continue
+            raw_fid = item.get("food_id")
+            if raw_fid:
+                try:
+                    avoid_ids.add(uuid.UUID(str(raw_fid)))
+                except (ValueError, TypeError):
+                    pass
+    return avoid_ids
+
+
 def generate_recommendation(
     db: Session,
     request: MealRecommendationRequest,
@@ -225,14 +278,29 @@ def generate_recommendation(
             "khẩu phần được tính theo mức chuẩn tham khảo."
         )
 
-    # 5. Compose balanced meal using Scoring Engine and Plate Method
+    # 5. Merge explicit + recent-history anti-repeat food IDs, then compose balanced meal
+    merged_avoid_ids: Set[uuid.UUID] = set(avoid_food_ids or set())
+    if request.avoid_food_ids:
+        merged_avoid_ids.update(request.avoid_food_ids)
+    if persist:
+        merged_avoid_ids.update(
+            _collect_recent_avoid_food_ids(
+                db=db,
+                user_id=request.user_id,
+                target_date=request.target_date,
+                current_meal_type=request.meal_type,
+            )
+        )
+
     items, meal_eval, composer_notes = MealComposer.compose(
         candidate_foods=candidates,
         meal_type=request.meal_type,
         preference=active_preference,
         custom_target=effective_target,
         low_sodium_required=low_sodium_required,
-        avoid_food_ids=avoid_food_ids,
+        avoid_food_ids=merged_avoid_ids or None,
+        target_date=request.target_date,
+        variation_seed=request.variation_seed,
     )
     safety_notes = pre_notes + composer_notes
 
@@ -536,7 +604,7 @@ def evaluate_daily_meal_plan(
             }
         if mt in ("breakfast", "lunch"):
             for it in items:
-                if it.category in ("staple", "protein"):
+                if it.category in ("staple", "protein", "vegetables", "fruits"):
                     used_main_ids.add(it.food_id)
 
         meals[mt] = {

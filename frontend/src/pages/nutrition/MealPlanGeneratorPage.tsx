@@ -108,7 +108,7 @@ export function MealPlanGeneratorPage() {
     }
 
     setGenerating(true);
-    setStatusMsg('Đang kiểm tra ràng buộc an toàn và gọi Nutrition Recommendation Engine trên máy chủ...');
+    setStatusMsg('Đang kiểm tra điều kiện an toàn và lập thực đơn phù hợp cho bạn...');
 
     try {
       const extraKeywords = extraExcluded
@@ -128,6 +128,9 @@ export function MealPlanGeneratorPage() {
         setProfile(updatedHp);
       }
 
+      const variationSeed = Math.floor(Date.now() / 1000) % 10000;
+      const usedFoodIds: string[] = [];
+
       for (const mtype of selectedMeals) {
         const res = await nutritionBackendApi.recommendMeal({
           user_id: user.id,
@@ -135,6 +138,8 @@ export function MealPlanGeneratorPage() {
           dietary_preference: activePref,
           excluded_allergens: profileAllergies.length > 0 ? profileAllergies : null,
           excluded_keywords: extraKeywords.length > 0 ? extraKeywords : null,
+          avoid_food_ids: usedFoodIds.length > 0 ? [...usedFoodIds] : null,
+          variation_seed: variationSeed,
           target_date: date,
         });
 
@@ -147,6 +152,13 @@ export function MealPlanGeneratorPage() {
             isCritical: res.reason_code === 'CKD_SPECIALIST_REQUIRED',
           });
           return;
+        }
+
+        // Ghi nhận các món đã chọn ở bữa trước để bữa sau tránh lặp món
+        for (const item of res.items) {
+          if (item.category !== 'fat_oil' && !usedFoodIds.includes(item.food_id)) {
+            usedFoodIds.push(item.food_id);
+          }
         }
       }
 
@@ -173,18 +185,14 @@ export function MealPlanGeneratorPage() {
       ]}
     >
       <PageHeader
-        title="Tạo thực đơn bằng AI"
-        subtitle="Thiết lập thông số bữa ăn và gửi tới Nutrition Recommendation Engine trên máy chủ"
+        title="Tạo thực đơn cá nhân hóa"
+        subtitle="Chọn chế độ ăn và các bữa trong ngày để nhận gợi ý thực đơn phù hợp với hồ sơ của bạn"
       />
 
       {abstentionError && (
         <WarningCard
           level={abstentionError.isCritical ? 'critical' : 'error'}
-          title={
-            abstentionError.reasonCode
-              ? `Engine tạm dừng tạo thực đơn (${abstentionError.reasonCode})`
-              : 'Engine tạm dừng / từ chối tạo thực đơn'
-          }
+          title="Tạm dừng tạo thực đơn tự động"
           action={
             <div style={{ display: 'flex', gap: 8 }}>
               <SecondaryButton size="sm" onClick={() => navigate('/nutrition/safety')}>
@@ -341,7 +349,7 @@ export function MealPlanGeneratorPage() {
 
           {hasCKD && (
             <WarningCard level="critical" title="Giới hạn bệnh thận (CKD)">
-              Hồ sơ ghi nhận CKD — Backend Safety Guard sẽ tạm dừng tự động sinh thực đơn để đảm bảo an toàn chuyên khoa.
+              Hồ sơ có ghi nhận bệnh thận mạn (CKD) — hệ thống sẽ tạm dừng tạo thực đơn tự động để bảo đảm an toàn chuyên khoa.
             </WarningCard>
           )}
 

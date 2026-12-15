@@ -362,7 +362,7 @@ export function FoodDiaryPage() {
 
                     {log && (
                       <div style={{ fontSize: 13, color: 'var(--dc-text-secondary)' }}>
-                        <strong>Dinh dưỡng thực tế (Backend tính):</strong>{' '}
+                        <strong>Dinh dưỡng thực tế:</strong>{' '}
                         {log.actual_nutrition.calories_kcal} kcal · Carb {log.actual_nutrition.carbs_g}g · Đạm{' '}
                         {log.actual_nutrition.protein_g}g · Béo {log.actual_nutrition.fat_g}g
                         {log.actual_nutrition.fiber_g !== null
@@ -472,8 +472,8 @@ export function FoodDiaryPage() {
 
           <StatCard
             label="Lưu ý dữ liệu nhật ký"
-            value="Lưu trữ độc lập trên PostgreSQL"
-            subtitle="Mọi ghi nhận trong Nhật ký ăn uống được lưu riêng trong bảng meal_logs, không ghi đè thực đơn gốc do Recommendation Engine tạo."
+            value="Bảo toàn thực đơn gốc"
+            subtitle="Mọi ghi nhận trong Nhật ký ăn uống đều được lưu riêng biệt, không làm thay đổi thực đơn gợi ý ban đầu."
           />
         </>
       )}

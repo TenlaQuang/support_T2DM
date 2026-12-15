@@ -7,7 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { HealthTrackingPage } from './pages/HealthTrackingPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AIConsultationPage } from './pages/AIConsultationPage';
-import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
+import { ExerciseMonitoringPage } from './pages/ExerciseMonitoringPage';
 import { NutritionDashboardPage } from './pages/nutrition/NutritionDashboardPage';
 import { NutritionProfilePage } from './pages/nutrition/NutritionProfilePage';
 import { MealPlanGeneratorPage } from './pages/nutrition/MealPlanGeneratorPage';
@@ -42,15 +42,7 @@ export function App() {
 
             {/* Other Global Shell Routes */}
             <Route path="/ai-consultation" element={<AIConsultationPage />} />
-            <Route
-              path="/exercise"
-              element={
-                <ModulePlaceholderPage
-                  title="Luyện tập"
-                  description="Giám sát tư thế tập luyện bằng AI Computer Vision (MediaPipe Pose)"
-                />
-              }
-            />
+            <Route path="/exercise" element={<ExerciseMonitoringPage />} />
             <Route path="/health-tracking" element={<HealthTrackingPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>

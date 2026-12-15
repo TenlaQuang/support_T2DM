@@ -171,7 +171,7 @@ export function NutritionProfilePage() {
       setWeightUpdatedAt(updated.updated_at ? updated.updated_at.slice(0, 10) : '');
       setFeedback({
         type: 'success',
-        msg: 'Đã lưu hồ sơ dinh dưỡng lên máy chủ và cập nhật mục tiêu năng lượng (Mifflin-St Jeor).',
+        msg: 'Đã lưu hồ sơ dinh dưỡng và cập nhật mục tiêu năng lượng của bạn.',
       });
     } catch (err) {
       setFeedback({
@@ -193,7 +193,7 @@ export function NutritionProfilePage() {
     >
       <PageHeader
         title="Hồ sơ dinh dưỡng cá nhân"
-        subtitle="Thông tin chuẩn hóa lưu trên PostgreSQL phục vụ tính nhu cầu năng lượng (Mifflin-St Jeor) và lọc an toàn thực phẩm"
+        subtitle="Cập nhật chỉ số cơ thể, bệnh lý và dị ứng để cá nhân hóa nhu cầu năng lượng và thực đơn an toàn"
       />
 
       {loading ? (
@@ -333,7 +333,7 @@ export function NutritionProfilePage() {
               <h2 style={{ fontSize: 17, marginBottom: 14 }}>D. Mục tiêu dinh dưỡng</h2>
               <FormField
                 label="Mục tiêu chính"
-                hint="Lưu trên Backend để tự động tính target_energy_kcal"
+                hint="Hệ thống tự động tính mục tiêu năng lượng hằng ngày dựa trên lựa chọn này"
               >
                 <select
                   className="dc-select"
@@ -351,7 +351,7 @@ export function NutritionProfilePage() {
           <section className="dc-card">
             <h2 style={{ fontSize: 17, marginBottom: 8 }}>E. Bệnh lý & Bệnh đồng mắc</h2>
             <p style={{ fontSize: 13.5, color: 'var(--dc-text-secondary)', marginBottom: 14 }}>
-              Hệ thống kiểm tra bệnh đồng mắc trên máy chủ để cảnh báo kiểm soát natri (tăng huyết áp) hoặc tạm dừng tạo thực đơn tự động (bệnh thận mạn CKD).
+              Hệ thống dựa trên bệnh đồng mắc để cảnh báo kiểm soát natri (tăng huyết áp) hoặc tạm dừng tạo thực đơn tự động (bệnh thận mạn CKD).
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               {COMORBIDITY_OPTIONS.map((c) => {
@@ -464,7 +464,7 @@ export function NutritionProfilePage() {
 
             <section className="dc-card">
               <h2 style={{ fontSize: 17, marginBottom: 14 }}>G. Chế độ ăn ưu tiên</h2>
-              <FormField label="Chọn chế độ ăn được Backend hỗ trợ">
+              <FormField label="Chọn chế độ ăn ưu tiên">
                 <select
                   className="dc-select"
                   value={dietaryPreference}

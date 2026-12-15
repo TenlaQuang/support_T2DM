@@ -148,7 +148,7 @@ export function NutritionProgressPage() {
     >
       <PageHeader
         title="Theo dõi tiến triển dinh dưỡng"
-        subtitle="Tổng hợp xu hướng cân nặng, tuân thủ nhật ký ăn uống (Planned vs Actual) từ PostgreSQL"
+        subtitle="Theo dõi xu hướng cân nặng và mức độ tuân thủ thực đơn theo thời gian"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             {([7, 30, 90] as TimeRange[]).map((r) => (
@@ -234,7 +234,7 @@ export function NutritionProgressPage() {
               <EmptyState
                 icon={<Scale size={24} />}
                 title="Chưa có dữ liệu cân nặng trong giai đoạn này"
-                description="Hãy nhập cân nặng ở biểu mẫu phía trên để bắt đầu theo dõi xu hướng trên máy chủ."
+                description="Hãy nhập cân nặng ở biểu mẫu phía trên để bắt đầu theo dõi xu hướng cân nặng của bạn."
               />
             ) : (
               <div style={{ overflowX: 'auto' }}>
@@ -356,10 +356,10 @@ export function NutritionProgressPage() {
 
           {/* E. History */}
           <section className="dc-card">
-            <h2 style={{ fontSize: 17, marginBottom: 14 }}>Lịch sử thực đơn đã tạo (từ Backend PostgreSQL)</h2>
+            <h2 style={{ fontSize: 17, marginBottom: 14 }}>Lịch sử thực đơn đã tạo</h2>
             {history.length === 0 ? (
               <p style={{ fontSize: 14, color: 'var(--dc-text-secondary)' }}>
-                Chưa có bản ghi thực đơn nào được lưu trên máy chủ.
+                Chưa có thực đơn nào được tạo.
               </p>
             ) : (
               <div className="dc-table-wrap">

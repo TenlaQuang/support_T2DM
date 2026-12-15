@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.exercise import ExerciseSession
     from app.models.glucose_record import GlucoseRecord
     from app.models.health_profile import HealthProfile
     from app.models.meal_log import MealLog
@@ -73,6 +74,11 @@ class User(Base):
     )
     weight_records: Mapped[List["WeightRecord"]] = relationship(
         "WeightRecord",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    exercise_sessions: Mapped[List["ExerciseSession"]] = relationship(
+        "ExerciseSession",
         back_populates="user",
         cascade="all, delete-orphan",
     )

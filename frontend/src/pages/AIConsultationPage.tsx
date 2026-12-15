@@ -56,7 +56,7 @@ export function AIConsultationPage() {
       const msg =
         err instanceof Error
           ? err.message
-          : 'Không thể kết nối tới dịch vụ Tư vấn AI. Vui lòng kiểm tra backend.';
+          : 'Không thể kết nối tới dịch vụ tư vấn. Vui lòng thử lại sau.';
       setTurns((prev) =>
         prev.map((t) => (t.id === turnId ? { ...t, error: msg, pending: false } : t))
       );
@@ -78,8 +78,8 @@ export function AIConsultationPage() {
       ]}
     >
       <PageHeader
-        title="Tư vấn kiến thức đái tháo đường (AI + RAG)"
-        subtitle="Hỏi đáp dựa trên cơ sở tri thức y khoa đã xác minh (ADA, WHO, IDF, Bộ Y tế) kèm trích dẫn nguồn"
+        title="Tư vấn kiến thức đái tháo đường"
+        subtitle="Hỏi đáp kiến thức chăm sóc sức khỏe dựa trên tài liệu y khoa chính thống (ADA, WHO, IDF, Bộ Y tế)"
         actions={
           turns.length > 0 ? (
             <SecondaryButton
@@ -177,7 +177,7 @@ export function AIConsultationPage() {
               {/* Pending */}
               {turn.pending && (
                 <div style={{ fontSize: 14, color: 'var(--dc-text-secondary)', paddingLeft: 40 }}>
-                  Đang truy xuất tri thức y khoa (FAISS) và tổng hợp câu trả lời từ Gemini...
+                  Đang tra cứu tài liệu y khoa và tổng hợp câu trả lời...
                 </div>
               )}
 
@@ -194,10 +194,10 @@ export function AIConsultationPage() {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                     <StatusBadge tone={res.is_mock ? 'neutral' : 'info'}>
                       {res.abstained
-                        ? 'Safety Guard'
+                        ? 'Bảo vệ an toàn'
                         : res.is_mock
-                          ? 'Mock LLM'
-                          : `Gemini • ${res.model}`}
+                          ? 'Trợ lý mô phỏng'
+                          : 'Trợ lý sức khỏe'}
                     </StatusBadge>
                     <StatusBadge
                       tone={

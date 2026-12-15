@@ -18,6 +18,15 @@ class MealRecommendationRequest(BaseModel):
     meal_type: MealType
     dietary_preference: Optional[str] = Field(None, max_length=100, description="Sở thích hoặc chế độ ăn (ví dụ: 'vegetarian', 'low_carb', 'low_sodium')")
     excluded_food_ids: Optional[List[uuid.UUID]] = Field(default=None, description="Danh sách ID thực phẩm muốn loại trừ")
+    avoid_food_ids: Optional[List[uuid.UUID]] = Field(
+        default=None,
+        description="Danh sách ID thực phẩm ưu tiên tránh lặp lại giữa các bữa/ngày (phạt mềm để tăng đa dạng, vẫn giữ dự phòng nếu hết món an toàn)",
+    )
+    variation_seed: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Hạt giống xoay vòng trong nhóm ứng viên an toàn đạt chuẩn (dùng khi đổi gợi ý thực đơn khác)",
+    )
     excluded_keywords: Optional[List[str]] = Field(default=None, description="Từ khóa thực phẩm kiêng hoặc dị ứng (ví dụ: 'tôm', 'đậu phộng')")
     excluded_allergens: Optional[List[str]] = Field(default=None, description="Danh sách mã hoặc tên dị ứng chuẩn hóa (ví dụ: 'shellfish', 'soy', 'egg')")
     custom_target: Optional[NutritionTarget] = Field(None, description="Mục tiêu dinh dưỡng cụ thể do người dùng cung cấp nếu có cơ sở phù hợp")

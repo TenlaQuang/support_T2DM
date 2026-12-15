@@ -28,3 +28,6 @@ Thumbs.db
 secrets/
 *.key
 *.pem
+
+# copied MediaPipe WASM binaries (loaded via CDN fallback if absent locally)
+frontend/public/mediapipe/

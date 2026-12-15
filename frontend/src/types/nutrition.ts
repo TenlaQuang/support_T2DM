@@ -120,6 +120,8 @@ export interface MealRecommendationRequest {
   meal_type: MealType;
   dietary_preference?: string | null;
   excluded_food_ids?: string[] | null;
+  avoid_food_ids?: string[] | null;
+  variation_seed?: number | null;
   excluded_keywords?: string[] | null;
   excluded_allergens?: string[] | null;
   custom_target?: {

@@ -145,7 +145,7 @@ export function HealthTrackingPage() {
         setStats(statsRes);
       } catch (err) {
         setLoadError(
-          err instanceof Error ? err.message : 'Không thể tải dữ liệu đường huyết từ máy chủ.'
+          err instanceof Error ? err.message : 'Không thể tải dữ liệu đường huyết. Vui lòng thử lại.'
         );
       } finally {
         setLoading(false);
@@ -403,7 +403,7 @@ export function HealthTrackingPage() {
             label="Tổng số lần đo"
             value={stats?.count ?? 0}
             unit="lần"
-            subtitle={stats && stats.count > 0 ? 'Đã đồng bộ trên PostgreSQL' : 'Hãy thêm lần đo đầu tiên'}
+            subtitle={stats && stats.count > 0 ? 'Đã lưu trong hồ sơ của bạn' : 'Hãy thêm lần đo đầu tiên'}
             icon={<Activity size={18} />}
             tone="primary"
           />

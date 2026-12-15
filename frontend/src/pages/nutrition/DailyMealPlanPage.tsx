@@ -23,6 +23,7 @@ import { PageHeader } from '../../components/ui/NavigationUI';
 import { StatusBadge } from '../../components/ui/Badges';
 import {
   foodsApi,
+  healthProfileApi,
   mealDiaryApi,
   nutritionBackendApi,
 } from '../../services/nutritionApi';
@@ -57,6 +58,8 @@ export function DailyMealPlanPage() {
   const [dailyData, setDailyData] = useState<DailyRecommendationsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
+  const [variationStep, setVariationStep] = useState(1);
 
   // Swap food modal state
   const [swapTarget, setSwapTarget] = useState<{
@@ -186,6 +189,68 @@ export function DailyMealPlanPage() {
     }
   };
 
+  const handleRegenerateDiverse = async () => {
+    if (!user || regenerating || mealList.length === 0) return;
+    setRegenerating(true);
+    setLoadError(null);
+    setToast(null);
+    try {
+      const hp = await healthProfileApi.getMe().catch(() => null);
+      const profileAllergies = hp?.allergies ?? [];
+      const hasHtn = (hp?.comorbidities ?? []).some(
+        (c) => c.toLowerCase().includes('hypertension') || c.toLowerCase().includes('tăng huyết áp')
+      );
+      const activePref = hp?.dietary_preference || (hasHtn ? 'low_sodium' : null);
+
+      // Thu thập món đang hiển thị để tránh lặp lại khi đổi thực đơn mới
+      const avoidIds: string[] = [];
+      for (const m of mealList) {
+        for (const it of m.items) {
+          if (it.category !== 'fat_oil' && !avoidIds.includes(it.food_id)) {
+            avoidIds.push(it.food_id);
+          }
+        }
+      }
+
+      const nextSeed = variationStep + (Math.floor(Date.now() / 1000) % 1000);
+      setVariationStep((prev) => prev + 1);
+
+      const mealTypesToBuild: MealType[] = MEALS_ORDER.map((m) => m.key).filter(
+        (k) => Boolean(mealsByType[k])
+      );
+
+      for (const mtype of mealTypesToBuild) {
+        const res = await nutritionBackendApi.recommendMeal({
+          user_id: user.id,
+          meal_type: mtype,
+          dietary_preference: activePref,
+          excluded_allergens: profileAllergies.length > 0 ? profileAllergies : null,
+          avoid_food_ids: avoidIds.length > 0 ? [...avoidIds] : null,
+          variation_seed: nextSeed,
+          target_date: selectedDate,
+        });
+        if (res.status === 'abstained') {
+          setLoadError(res.meal_balance_evaluation);
+          return;
+        }
+        for (const it of res.items) {
+          if (it.category !== 'fat_oil' && !avoidIds.includes(it.food_id)) {
+            avoidIds.push(it.food_id);
+          }
+        }
+      }
+
+      await loadDailyPlan(selectedDate);
+      setToast('Đã tạo thực đơn mới đa dạng hơn theo đúng hồ sơ sức khỏe và ràng buộc an toàn của bạn.');
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Không thể đổi thực đơn mới. Vui lòng thử lại.'
+      );
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   return (
     <AppLayout
       breadcrumbs={[
@@ -196,10 +261,21 @@ export function DailyMealPlanPage() {
     >
       <PageHeader
         title="Thực đơn hằng ngày"
-        subtitle="Chi tiết các bữa ăn từ máy chủ theo Đĩa ăn Đái tháo đường (Plate Method)"
+        subtitle="Chi tiết các bữa ăn gợi ý trong ngày cân bằng theo nguyên tắc Đĩa ăn Đái tháo đường"
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <DateSelector value={selectedDate} onChange={setSelectedDate} />
+            {mealList.length > 0 && (
+              <SecondaryButton
+                size="sm"
+                variant="blue"
+                icon={<RefreshCw size={14} />}
+                onClick={() => void handleRegenerateDiverse()}
+                disabled={regenerating || loading}
+              >
+                {regenerating ? 'Đang đổi thực đơn...' : 'Đổi thực đơn mới'}
+              </SecondaryButton>
+            )}
             <StatusBadge tone={mealList.length > 0 ? 'success' : 'neutral'}>
               {mealList.length > 0 ? `Đang áp dụng (${mealList.length} bữa)` : 'Chưa có thực đơn'}
             </StatusBadge>
