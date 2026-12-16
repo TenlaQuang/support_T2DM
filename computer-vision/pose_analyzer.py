@@ -51,10 +51,12 @@ class FrameEvaluation:
     active_errors: List[str] = field(default_factory=list)
 
 
-def calculate_joint_angle(a: Landmark, b: Landmark, c: Landmark) -> float:
-    """Interior angle (degrees, 0..180) at vertex B formed by BA and BC."""
-    ux, uy = a.x - b.x, a.y - b.y
-    vx, vy = c.x - b.x, c.y - b.y
+def calculate_joint_angle(
+    a: Landmark, b: Landmark, c: Landmark, aspect_ratio: float = 1.0
+) -> float:
+    """Interior angle (degrees, 0..180) at vertex B formed by BA and BC (compensated for frame aspect ratio)."""
+    ux, uy = (a.x - b.x) * aspect_ratio, a.y - b.y
+    vx, vy = (c.x - b.x) * aspect_ratio, c.y - b.y
     mag_u = math.hypot(ux, uy)
     mag_v = math.hypot(vx, vy)
     if mag_u < 1e-6 or mag_v < 1e-6:
@@ -63,9 +65,11 @@ def calculate_joint_angle(a: Landmark, b: Landmark, c: Landmark) -> float:
     return math.degrees(math.acos(cos_theta))
 
 
-def calculate_trunk_lean_deg(shoulder: Landmark, hip: Landmark) -> float:
-    """Trunk inclination relative to vertical axis (0 = upright)."""
-    dx = abs(shoulder.x - hip.x)
+def calculate_trunk_lean_deg(
+    shoulder: Landmark, hip: Landmark, aspect_ratio: float = 1.0
+) -> float:
+    """Trunk inclination relative to vertical axis (0 = upright), compensated for frame aspect ratio."""
+    dx = abs(shoulder.x - hip.x) * aspect_ratio
     dy = abs(hip.y - shoulder.y)
     if dy < 1e-6:
         return 90.0
@@ -75,9 +79,15 @@ def calculate_trunk_lean_deg(shoulder: Landmark, hip: Landmark) -> float:
 class ExercisePoseAnalyzer:
     """Stateful rep counter & posture checker mirroring frontend PoseEngine."""
 
-    def __init__(self, exercise_code: ExerciseCode, min_visibility: float = 0.55):
+    def __init__(
+        self,
+        exercise_code: ExerciseCode,
+        min_visibility: float = 0.55,
+        aspect_ratio: float = 1.0,
+    ):
         self.exercise_code = exercise_code
         self.min_visibility = min_visibility
+        self.aspect_ratio = aspect_ratio if aspect_ratio > 0 else 1.0
         self.phase: ExercisePhase = "ready"
         self.rep_count = 0
         self.valid_rep_count = 0
@@ -163,8 +173,8 @@ class ExercisePoseAnalyzer:
         k = lms[LM["LEFT_KNEE"] if side == "left" else LM["RIGHT_KNEE"]]
         a = lms[LM["LEFT_ANKLE"] if side == "left" else LM["RIGHT_ANKLE"]]
 
-        knee_angle = calculate_joint_angle(h, k, a)
-        trunk_lean = calculate_trunk_lean_deg(s, h)
+        knee_angle = calculate_joint_angle(h, k, a, self.aspect_ratio)
+        trunk_lean = calculate_trunk_lean_deg(s, h, self.aspect_ratio)
         self.valid_frames += 1
         errors: List[str] = []
 
@@ -206,8 +216,12 @@ class ExercisePoseAnalyzer:
         if min(lms[i].visibility for i in req) < self.min_visibility:
             return self._low_vis()
 
-        la = calculate_joint_angle(lms[LM["LEFT_HIP"]], lms[LM["LEFT_SHOULDER"]], lms[LM["LEFT_ELBOW"]])
-        ra = calculate_joint_angle(lms[LM["RIGHT_HIP"]], lms[LM["RIGHT_SHOULDER"]], lms[LM["RIGHT_ELBOW"]])
+        la = calculate_joint_angle(
+            lms[LM["LEFT_HIP"]], lms[LM["LEFT_SHOULDER"]], lms[LM["LEFT_ELBOW"]], self.aspect_ratio
+        )
+        ra = calculate_joint_angle(
+            lms[LM["RIGHT_HIP"]], lms[LM["RIGHT_SHOULDER"]], lms[LM["RIGHT_ELBOW"]], self.aspect_ratio
+        )
         avg = (la + ra) / 2.0
         self.valid_frames += 1
         errors: List[str] = []
@@ -250,8 +264,12 @@ class ExercisePoseAnalyzer:
         if min(lms[i].visibility for i in req) < self.min_visibility:
             return self._low_vis()
 
-        lh = calculate_joint_angle(lms[LM["LEFT_SHOULDER"]], lms[LM["LEFT_HIP"]], lms[LM["LEFT_KNEE"]])
-        rh = calculate_joint_angle(lms[LM["RIGHT_SHOULDER"]], lms[LM["RIGHT_HIP"]], lms[LM["RIGHT_KNEE"]])
+        lh = calculate_joint_angle(
+            lms[LM["LEFT_SHOULDER"]], lms[LM["LEFT_HIP"]], lms[LM["LEFT_KNEE"]], self.aspect_ratio
+        )
+        rh = calculate_joint_angle(
+            lms[LM["RIGHT_SHOULDER"]], lms[LM["RIGHT_HIP"]], lms[LM["RIGHT_KNEE"]], self.aspect_ratio
+        )
         self.valid_frames += 1
         errors: List[str] = []
 
@@ -297,8 +315,8 @@ class ExercisePoseAnalyzer:
         h = lms[LM["LEFT_HIP"] if side == "left" else LM["RIGHT_HIP"]]
         k = lms[LM["LEFT_KNEE"] if side == "left" else LM["RIGHT_KNEE"]]
         a = lms[LM["LEFT_ANKLE"] if side == "left" else LM["RIGHT_ANKLE"]]
-        knee_angle = calculate_joint_angle(h, k, a)
-        shin_len = max(0.08, math.hypot(k.x - a.x, k.y - a.y))
+        knee_angle = calculate_joint_angle(h, k, a, self.aspect_ratio)
+        shin_len = max(0.08, math.hypot((k.x - a.x) * self.aspect_ratio, k.y - a.y))
         if self._calf_baseline_y is None or a.y > self._calf_baseline_y:
             self._calf_baseline_y = a.y
 

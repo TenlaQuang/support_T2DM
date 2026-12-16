@@ -1,4 +1,4 @@
-import { getStoredToken } from './api';
+import { getStoredToken, notifyAuthExpired } from './api';
 import type {
   AIConsultationRequest,
   AIConsultationResponse,
@@ -25,7 +25,7 @@ import type {
 } from '../types/nutrition';
 
 const BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8001/api/v1'
 ).replace(/\/+$/, '');
 
 async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -42,6 +42,9 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
   const data = isJson ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyAuthExpired();
+    }
     const detail = typeof data?.detail === 'string' ? data.detail : `HTTP ${response.status}`;
     const err = new Error(detail) as Error & { status?: number; detail?: unknown };
     err.status = response.status;

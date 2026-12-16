@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/diabetes_ai_dev"
     )
-    secret_key: str = "change-me"
-    access_token_expire_minutes: int = 30
+    secret_key: str = "dev-only-replace-with-32-plus-byte-random-secret-key"
+    access_token_expire_minutes: int = 240
     llm_provider: str = "auto"  # "mock" | "gemini" | "auto"
     use_mock_llm: bool = False
     gemini_api_key: str = ""
@@ -28,6 +28,7 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:5173",
+        "http://127.0.0.1:5173",
     ]
 
     @field_validator("cors_origins", mode="before")
@@ -48,6 +49,7 @@ class Settings(BaseSettings):
             "http://localhost:3000",
             "http://127.0.0.1:3000",
             "http://localhost:5173",
+            "http://127.0.0.1:5173",
         ]
 
     model_config = SettingsConfigDict(

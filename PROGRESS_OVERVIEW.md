@@ -4,7 +4,7 @@
 
 **Thời gian:** Năm học 2026–2027  
 **Nhóm:** 4 thành viên  
-**Cập nhật:** 28/11/2026
+**Cập nhật:** 16/12/2026
 
 ## 1. Mục tiêu sản phẩm
 
@@ -55,9 +55,9 @@ Hệ thống chỉ hỗ trợ tự quản lý, không thay thế bác sĩ, khôn
 | P9.1C | Audit & Validation Nutrition Recommendation | Hoàn thành |
 | P9.1C.1 | Fix Audit Findings (Energy Floor, `sugar_g` NULL vs 0, `F030`, DB/Engine Consistency) | Hoàn thành |
 | P9.1D | Clinical Safety Validation (75 hồ sơ, 4 trạng thái Normal/Warning/Abstention/Error) & Frontend Nutrition 9 trang | Hoàn thành |
-| P9.1E | Gemini API Integration & RAG Validation (`gemini-3.5-flash-lite` Real API 13/13 PASS + 79/79 pytest PASS) | Hoàn thành |
-| P9.2 | Exercise Monitoring (MediaPipe Pose) | Chưa triển khai |
-| P10 | Tích hợp, kiểm thử và đánh giá toàn hệ thống | Chưa triển khai |
+| P9.1E | Gemini API Integration & RAG Validation (`gemini-3.5-flash-lite` Real API 13/13 PASS) | Hoàn thành |
+| P9.2 | Exercise Monitoring (MediaPipe Pose offline local model + 4 bài tập an toàn T2DM + hướng dẫn giọng nói tiếng Việt + bù méo góc 16:9) | Hoàn thành |
+| P10 | Hardening Bảo mật, An toàn lâm sàng, Trải nghiệm người dùng (TIR/GMI, Báo cáo PDF tái khám, Cá thể hóa AI Chat, Chế độ chữ lớn) & Kiểm thử End-to-End | Hoàn thành |
 
 ## 4. Trạng thái kỹ thuật hiện tại
 
@@ -131,4 +131,4 @@ Root & AI/
 4. Mọi cải tiến phải có kiểm thử và so sánh kết quả thực tế.
 5. Sau mỗi giai đoạn, cập nhật trạng thái và kết quả đánh giá vào tài liệu này.
 
-**Trạng thái hiện tại: Hoàn thành P1–P8, P9.1A–P9.1E (79/79 pytest PASSED gồm Real Gemini API `gemini-3.5-flash-lite`; 75/75 P9.1D PASS; 13/13 Mock & 13/13 Real Gemini P9.1E PASS; Frontend build 0 lỗi). Sẵn sàng test trực tiếp trên UI `/nutrition/explanation` và chuyển sang P9.2.**
+**Trạng thái hiện tại: Hoàn thành P1–P10 (94/94 pytest PASSED gồm Real Gemini API `gemini-3.5-flash-lite`, bảo mật Auth/JWT 64-char, Safety không dấu, TIR/GMI & Pre-Exercise Glucose Guard; 75/75 P9.1D PASS; Frontend `tsc -b && vite build` 0 lỗi với code-splitting & MediaPipe Pose model đóng gói cục bộ). Sẵn sàng trình diễn bảo vệ.**

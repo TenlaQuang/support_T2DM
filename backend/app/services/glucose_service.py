@@ -89,22 +89,29 @@ def delete_glucose_record(db: Session, record_id: uuid.UUID) -> bool:
     return True
 
 
+MGDL_PER_MMOL = 18.0182
+
+
+def _to_mmol(value: float, unit: str) -> float:
+    return value if unit == "mmol/L" else value / MGDL_PER_MMOL
+
+
+def _from_mmol(mmol: float, target_unit: str) -> float:
+    return mmol if target_unit == "mmol/L" else mmol * MGDL_PER_MMOL
+
+
 def get_glucose_statistics(
     db: Session, user_id: uuid.UUID, unit: str = "mmol/L"
 ) -> dict:
-    """Calculate summary statistics (count, avg, min, max) for a user's glucose records."""
-    stmt = (
-        select(
-            func.count(GlucoseRecord.id).label("count"),
-            func.avg(GlucoseRecord.glucose_value).label("avg_value"),
-            func.min(GlucoseRecord.glucose_value).label("min_value"),
-            func.max(GlucoseRecord.glucose_value).label("max_value"),
-        )
-        .where(GlucoseRecord.user_id == user_id)
-        .where(GlucoseRecord.unit == unit)
-    )
-    result = db.execute(stmt).first()
-    if not result or result.count == 0:
+    """
+    Calculate clinical summary statistics (count, avg, min, max, fasting/post-meal avg,
+    Time-in-Range 3.9–10.0 mmol/L, GMI estimated HbA1c) across ALL user readings,
+    automatically converting mixed mmol/L and mg/dL readings into the requested unit.
+    """
+    stmt = select(GlucoseRecord).where(GlucoseRecord.user_id == user_id)
+    records = list(db.scalars(stmt).all())
+
+    if not records:
         return {
             "user_id": user_id,
             "count": 0,
@@ -112,14 +119,69 @@ def get_glucose_statistics(
             "min_value": None,
             "max_value": None,
             "unit": unit,
+            "fasting_avg": None,
+            "post_meal_avg": None,
+            "time_in_range_pct": None,
+            "estimated_hba1c": None,
+            "hypo_count": 0,
+            "hyper_count": 0,
         }
+
+    mmol_values: List[float] = []
+    converted_values: List[float] = []
+    fasting_vals: List[float] = []
+    post_meal_vals: List[float] = []
+    in_range_count = 0
+    hypo_count = 0
+    hyper_count = 0
+
+    for rec in records:
+        mmol = _to_mmol(float(rec.glucose_value), rec.unit)
+        conv = _from_mmol(mmol, unit)
+        mmol_values.append(mmol)
+        converted_values.append(conv)
+
+        if rec.measurement_context in ("fasting", "before_meal"):
+            fasting_vals.append(conv)
+        elif rec.measurement_context == "after_meal":
+            post_meal_vals.append(conv)
+
+        if mmol < 3.9:
+            hypo_count += 1
+        elif mmol >= 13.9:
+            hyper_count += 1
+
+        if 3.9 <= mmol <= 10.0:
+            in_range_count += 1
+
+    decimals = 1 if unit == "mg/dL" else 2
+    mean_mmol = sum(mmol_values) / len(mmol_values)
+    mean_mgdl = mean_mmol * MGDL_PER_MMOL
+    # GMI (Glucose Management Indicator, Bergenstal et al. Diabetes Care 2018) when >= 3 readings
+    est_hba1c = (
+        round(3.31 + 0.02392 * mean_mgdl, 1) if len(mmol_values) >= 3 else None
+    )
 
     return {
         "user_id": user_id,
-        "count": result.count,
-        "avg_value": round(float(result.avg_value), 2) if result.avg_value is not None else None,
-        "min_value": round(float(result.min_value), 2) if result.min_value is not None else None,
-        "max_value": round(float(result.max_value), 2) if result.max_value is not None else None,
+        "count": len(converted_values),
+        "avg_value": round(sum(converted_values) / len(converted_values), decimals),
+        "min_value": round(min(converted_values), decimals),
+        "max_value": round(max(converted_values), decimals),
         "unit": unit,
+        "fasting_avg": (
+            round(sum(fasting_vals) / len(fasting_vals), decimals)
+            if fasting_vals
+            else None
+        ),
+        "post_meal_avg": (
+            round(sum(post_meal_vals) / len(post_meal_vals), decimals)
+            if post_meal_vals
+            else None
+        ),
+        "time_in_range_pct": round((in_range_count / len(mmol_values)) * 100.0, 1),
+        "estimated_hba1c": est_hba1c,
+        "hypo_count": hypo_count,
+        "hyper_count": hyper_count,
     }
 

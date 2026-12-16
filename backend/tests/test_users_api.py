@@ -37,7 +37,14 @@ def test_create_user_and_crud():
     assert user_data["consent_accepted_at"] is not None
 
     try:
-        # 1. Duplicate email on /users should return 409 Conflict
+        # 0. Unauthenticated list/create must return 401
+        assert client.get("/api/v1/users").status_code == 401
+        assert client.post(
+            "/api/v1/users",
+            json={"email": "unauth@example.com", "display_name": "Unauth"},
+        ).status_code == 401
+
+        # 1. Duplicate email on /users (authenticated) should return 409 Conflict
         res_dup = client.post(
             "/api/v1/users",
             json={
@@ -45,6 +52,7 @@ def test_create_user_and_crud():
                 "display_name": "Dup",
                 "consent_accepted": True,
             },
+            headers=headers,
         )
         assert res_dup.status_code == 409
 
@@ -62,11 +70,13 @@ def test_create_user_and_crud():
         assert res_update.status_code == 200
         assert res_update.json()["display_name"] == "Updated Name"
 
-        # 4. List users
-        res_list = client.get("/api/v1/users?limit=10")
+        # 4. List users (authenticated, strictly self-scoped to prevent PII leakage)
+        res_list = client.get("/api/v1/users?limit=10", headers=headers)
         assert res_list.status_code == 200
-        assert isinstance(res_list.json(), list)
-        assert any(u["id"] == user_id for u in res_list.json())
+        listed = res_list.json()
+        assert isinstance(listed, list)
+        assert len(listed) == 1
+        assert listed[0]["id"] == user_id
 
     finally:
         # 5. Delete user cleanup (authenticated)
@@ -94,8 +104,13 @@ def test_get_nonexistent_user():
 
 
 def test_create_user_invalid_email():
-    res = client.post(
-        "/api/v1/users",
-        json={"email": "not-an-email", "display_name": "Invalid"},
-    )
-    assert res.status_code == 422
+    user_data, headers = _register_and_login("invalidemail")
+    try:
+        res = client.post(
+            "/api/v1/users",
+            json={"email": "not-an-email", "display_name": "Invalid"},
+            headers=headers,
+        )
+        assert res.status_code == 422
+    finally:
+        client.delete(f"/api/v1/users/{user_data['id']}", headers=headers)

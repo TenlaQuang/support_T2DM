@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.exercise import ExerciseFeedback, ExerciseSession, ExerciseType
+from app.models.glucose_record import GlucoseRecord
 from app.models.health_profile import HealthProfile
 from app.schemas.exercise import (
     ExerciseSafetyAlertItem,
@@ -201,6 +202,54 @@ def evaluate_pre_exercise_safety(
     ]
 
     alerts: List[ExerciseSafetyAlertItem] = []
+    can_proceed = True
+
+    # Kiểm tra chỉ số đường huyết gần nhất trong 6 giờ qua (ADA 2024 Ch. 5 & 6)
+    recent_cutoff = datetime.now(timezone.utc) - timedelta(hours=6)
+    latest_glucose = db.scalars(
+        select(GlucoseRecord)
+        .where(
+            GlucoseRecord.user_id == user_id,
+            GlucoseRecord.measured_at >= recent_cutoff,
+        )
+        .order_by(GlucoseRecord.measured_at.desc())
+        .limit(1)
+    ).first()
+    if latest_glucose is not None:
+        raw_val = float(latest_glucose.glucose_value)
+        mmol_val = raw_val if latest_glucose.unit == "mmol/L" else raw_val / 18.0182
+        if mmol_val < 3.9:
+            can_proceed = False
+            alerts.append(
+                ExerciseSafetyAlertItem(
+                    code="HYPOGLYCEMIA_BLOCK",
+                    level="critical",
+                    title="Tạm dừng tập luyện — Đường huyết gần nhất thấp (< 3,9 mmol/L)",
+                    detail=(
+                        f"Chỉ số đường huyết gần nhất ghi nhận {raw_val:.1f} {latest_glucose.unit} "
+                        f"(tương đương {mmol_val:.1f} mmol/L). Không nên vận động khi đang hạ đường huyết; "
+                        "hãy áp dụng Quy tắc 15–15 (bổ sung 15g đường hấp thu nhanh và đo lại sau 15 phút) "
+                        "cho đến khi đường huyết >= 3,9 mmol/L."
+                    ),
+                    source_ref="ADA 2024 Ch. 6 / M008 (K029)",
+                )
+            )
+        elif mmol_val >= 13.9:
+            can_proceed = False
+            alerts.append(
+                ExerciseSafetyAlertItem(
+                    code="HYPERGLYCEMIA_PRECAUTION",
+                    level="critical",
+                    title="Tạm dừng tập luyện — Đường huyết gần nhất rất cao (>= 13,9 mmol/L)",
+                    detail=(
+                        f"Chỉ số đường huyết gần nhất ghi nhận {raw_val:.1f} {latest_glucose.unit} "
+                        f"(tương đương {mmol_val:.1f} mmol/L). Khi đường huyết >= 13,9 mmol/L (250 mg/dL), "
+                        "vận động có thể làm nặng thêm rối loạn chuyển hóa; hãy kiểm tra sức khỏe, uống đủ nước "
+                        "và tham khảo ý kiến bác sĩ trước khi tập."
+                    ),
+                    source_ref="ADA 2024 Ch. 5 / QĐ 5481/QĐ-BYT (K028)",
+                )
+            )
 
     if any(tok in c for c in comorbidities for tok in ("hypertension", "tăng huyết áp", "tim mạch")):
         alerts.append(
@@ -273,7 +322,7 @@ def evaluate_pre_exercise_safety(
         )
 
     return ExerciseSafetyCheckResponse(
-        can_proceed_light_exercise=True,
+        can_proceed_light_exercise=can_proceed,
         pre_exercise_checklist=[
             "Cơ thể tỉnh táo, không chóng mặt, không đau ngực hoặc khó thở bất thường.",
             "Không đang trong tình trạng hạ đường huyết (đường huyết >= 70 mg/dL hay 3,9 mmol/L nếu có đo trước tập).",

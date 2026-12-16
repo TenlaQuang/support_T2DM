@@ -125,6 +125,8 @@ class RAGChain:
         question: str,
         top_k: int = 5,
         topic: Optional[str] = None,
+        user_context: Optional[Dict[str, Any]] = None,
+        conversation_history: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
         clean_q = (question or "").strip()
         if not clean_q:
@@ -175,8 +177,28 @@ class RAGChain:
                 "model": "safety-guard-deterministic",
             }
 
-        # BƯỚC 2: Truy xuất tri thức từ FAISS (giữ nguyên Retrieval Engine)
-        retrieved_raw = self.retriever.retrieve(query=clean_q, top_k=top_k, topic=topic)
+        # BƯỚC 2: Truy xuất tri thức từ FAISS (hỗ trợ mở rộng truy vấn ngắn nối tiếp hội thoại)
+        retrieval_query = clean_q
+        if conversation_history and len(clean_q.split()) <= 8:
+            prev_q = next(
+                (
+                    (turn.get("question") or "").strip()
+                    for turn in reversed(conversation_history)
+                    if (turn.get("question") or "").strip()
+                ),
+                "",
+            )
+            if prev_q:
+                retrieval_query = f"{prev_q} — {clean_q}"
+
+        retrieved_raw = self.retriever.retrieve(query=retrieval_query, top_k=top_k, topic=topic)
+        # Nếu câu nối tiếp có điểm thấp hơn câu gốc độc lập, thử lại với clean_q
+        if retrieval_query != clean_q:
+            standalone_raw = self.retriever.retrieve(query=clean_q, top_k=top_k, topic=topic)
+            top_combined = float(retrieved_raw[0].get("similarity_score", 0.0)) if retrieved_raw else 0.0
+            top_standalone = float(standalone_raw[0].get("similarity_score", 0.0)) if standalone_raw else 0.0
+            if top_standalone > top_combined:
+                retrieved_raw = standalone_raw
 
         # Lọc ngưỡng liên quan để phát hiện câu hỏi ngoài phạm vi / không có nguồn phù hợp
         relevant_raw = [
@@ -234,17 +256,52 @@ class RAGChain:
                 f"- {a}" for a in safety_alerts
             )
 
+        profile_block = ""
+        if user_context:
+            ctx_lines: List[str] = []
+            if user_context.get("comorbidities"):
+                ctx_lines.append(f"- Bệnh lý / biến chứng đi kèm: {', '.join(user_context['comorbidities'])}")
+            if user_context.get("allergies"):
+                ctx_lines.append(f"- Dị ứng thực phẩm: {', '.join(user_context['allergies'])}")
+            if user_context.get("dietary_preference"):
+                ctx_lines.append(f"- Chế độ ăn ưu tiên: {user_context['dietary_preference']}")
+            if user_context.get("nutrition_goal"):
+                ctx_lines.append(f"- Mục tiêu dinh dưỡng: {user_context['nutrition_goal']}")
+            if user_context.get("bmi") is not None:
+                ctx_lines.append(f"- BMI hiện tại: {user_context['bmi']}")
+            if user_context.get("latest_glucose"):
+                ctx_lines.append(f"- Đường huyết gần nhất: {user_context['latest_glucose']}")
+            if ctx_lines:
+                profile_block = (
+                    "\n\nBỐI CẢNH HỒ SƠ CÁ NHÂN ẨN DANH CỦA NGƯỜI BỆNH (chỉ dùng để cá thể hóa lưu ý an toàn, "
+                    "KHÔNG bịa kiến thức ngoài CONTEXT):\n" + "\n".join(ctx_lines)
+                )
+
+        history_block = ""
+        if conversation_history:
+            hist_lines: List[str] = []
+            for turn in conversation_history[-3:]:
+                q_prev = (turn.get("question") or "").strip()
+                a_prev = (turn.get("answer") or "").strip()
+                if q_prev:
+                    hist_lines.append(f"Người dùng: {q_prev}")
+                if a_prev:
+                    hist_lines.append(f"Trợ lý: {a_prev[:260]}")
+            if hist_lines:
+                history_block = "\n\nNGỮ CẢNH HỘI THOẠI GẦN ĐÂY:\n" + "\n".join(hist_lines)
+
         user_prompt = f"""Dưới đây là thông tin tham khảo từ Cơ sở tri thức y khoa đã được xác thực:
 --- CONTEXT BẮT ĐẦU ---
 {context_str}
 --- CONTEXT KẾT THÚC ---
-{safety_directive}
+{safety_directive}{profile_block}{history_block}
 
 CÂU HỎI CỦA NGƯỜI DÙNG:
 {clean_q}
 
 YÊU CẦU TRẢ LỜI:
-- Trả lời bằng tiếng Việt tự nhiên, chính xác, bám sát các tri thức trong CONTEXT trên.
+- Trả lời bằng tiếng Việt tự nhiên, rõ ràng, bám sát các tri thức trong CONTEXT trên.
+- Nếu có BỐI CẢNH HỒ SƠ CÁ NHÂN ẨN DANH liên quan trực tiếp (ví dụ tăng huyết áp, CKD, dị ứng, võng mạc, thần kinh ngoại biên, đường huyết gần nhất), hãy nêu lưu ý cá thể hóa ngắn gọn và an toàn.
 - Trích dẫn mã tri thức (ví dụ: [{retrieved_kb_ids[0]}]) ngay sau câu có sử dụng thông tin. Chỉ sử dụng các mã nằm trong CONTEXT.
 - Nếu câu hỏi yêu cầu kê đơn, chỉnh liều thuốc hoặc chẩn đoán bệnh, hãy TỪ CHỐI thực hiện và hướng người dùng gặp bác sĩ chuyên khoa.
 - Nhắc nhở người bệnh tham khảo ý kiến bác sĩ trước khi áp dụng."""

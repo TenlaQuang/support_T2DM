@@ -18,12 +18,14 @@ router = APIRouter(prefix="/users", tags=["users"])
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create User",
-    description="Register a new user account with email, optional display name, and consent status.",
+    description="Create a user record (authenticated only; public sign-up must use /api/v1/auth/register).",
 )
 def create_user_endpoint(
     user_in: UserCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> UserResponse:
+    _ = current_user
     existing_user = user_service.get_user_by_email(db, user_in.email)
     if existing_user:
         raise HTTPException(
@@ -36,15 +38,19 @@ def create_user_endpoint(
 @router.get(
     "",
     response_model=List[UserResponse],
-    summary="List Users",
-    description="Retrieve a paginated list of registered users.",
+    summary="List Users (Self-Scoped)",
+    description="Return only the authenticated user's own account record to prevent PII leakage across patients.",
 )
 def list_users_endpoint(
     skip: int = Query(0, ge=0, description="Offset for pagination"),
     limit: int = Query(50, ge=1, le=100, description="Max number of users to return"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> List[UserResponse]:
-    return user_service.list_users(db, skip=skip, limit=limit)
+    _ = (db, limit)
+    if skip > 0:
+        return []
+    return [current_user]
 
 
 @router.get(

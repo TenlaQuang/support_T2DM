@@ -11,6 +11,7 @@ from app.models.food import Food
 from app.models.health_profile import HealthProfile
 from app.models.meal_recommendation import MealRecommendation
 from app.models.meal_recommendation_item import MealRecommendationItem
+from app.models.recommendation_explanation import RecommendationExplanation
 from app.schemas.nutrition import (
     DailyNutritionSummary,
     DailyRecommendationsResponse,
@@ -965,6 +966,17 @@ def substitute_food_in_recommendation(
         db_item.calculated_fiber_g = Decimal(str(new_item.fiber_g or 0))
         db_item.score = Decimal(str(new_item.score))
         db_item.reason = "; ".join(new_item.reasons)
+
+    # Invalidate any cached clinical explanation so next view reflects the substituted meal
+    stale_explanations = list(
+        db.scalars(
+            select(RecommendationExplanation).where(
+                RecommendationExplanation.recommendation_id == recommendation_id
+            )
+        ).all()
+    )
+    for stale_exp in stale_explanations:
+        db.delete(stale_exp)
 
     db.commit()
     db.refresh(rec)

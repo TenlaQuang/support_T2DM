@@ -8,11 +8,13 @@ import { LoadingSkeleton } from '../../components/ui/Feedback';
 import { DateSelector } from '../../components/ui/FormControls';
 import { PageHeader } from '../../components/ui/NavigationUI';
 import {
+  foodsApi,
   mealDiaryApi,
   nutritionBackendApi,
 } from '../../services/nutritionApi';
 import type {
   DailyRecommendationsResponse,
+  FoodItem,
   MealLog,
   MealLogItemCreate,
   MealLogStatusType,
@@ -27,6 +29,13 @@ const MEALS: Array<{ key: MealType; title: string; time: string }> = [
   { key: 'snack', title: 'Bữa phụ', time: '15:30 – 16:00' },
 ];
 
+const MEAL_TITLE_MAP: Record<MealType, string> = {
+  breakfast: 'bữa sáng',
+  lunch: 'bữa trưa',
+  dinner: 'bữa tối',
+  snack: 'bữa phụ',
+};
+
 function todayStr(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -39,10 +48,25 @@ export function FoodDiaryPage() {
   const [savingMeal, setSavingMeal] = useState<MealType | null>(null);
   const [dailyPlan, setDailyPlan] = useState<DailyRecommendationsResponse | null>(null);
   const [logs, setLogs] = useState<MealLog[]>([]);
+  const [foodCatalog, setFoodCatalog] = useState<FoodItem[]>([]);
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
   const [customFoodInputs, setCustomFoodInputs] = useState<Record<string, string>>({});
+  const [selectedFoodIds, setSelectedFoodIds] = useState<Record<string, string>>({});
+  const [customServingInputs, setCustomServingInputs] = useState<Record<string, string>>({});
+  const [customKcalInputs, setCustomKcalInputs] = useState<Record<string, string>>({});
+  const [customCarbInputs, setCustomCarbInputs] = useState<Record<string, string>>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    foodsApi
+      .list({ limit: 150 })
+      .then((items) => setFoodCatalog(items))
+      .catch(() => {
+        // non-blocking
+      });
+  }, [user]);
 
   const loadData = useCallback(async (targetDate: string) => {
     setLoading(true);
@@ -107,13 +131,28 @@ export function FoodDiaryPage() {
     if (status === 'skipped') {
       items = [];
     } else if (status === 'eaten_other') {
-      const name = (customName ?? customFoodInputs[mealType] ?? '').trim() || 'Món ngoài kế hoạch';
-      items = [
-        {
-          custom_food_name: name,
-          serving_g: 200,
-        },
-      ];
+      const pickedId = selectedFoodIds[mealType];
+      const servingG = Math.max(10, Number(customServingInputs[mealType] || 150) || 150);
+      if (pickedId) {
+        items = [
+          {
+            food_id: pickedId,
+            serving_g: servingG,
+          },
+        ];
+      } else {
+        const name = (customName ?? customFoodInputs[mealType] ?? '').trim() || 'Món ngoài kế hoạch';
+        const estKcal = Math.max(0, Number(customKcalInputs[mealType] || 0) || 0);
+        const estCarb = Math.max(0, Number(customCarbInputs[mealType] || 0) || 0);
+        items = [
+          {
+            custom_food_name: name,
+            serving_g: servingG,
+            calories_kcal: estKcal,
+            carbs_g: estCarb,
+          },
+        ];
+      }
     } else if (plannedMeal && plannedMeal.items.length > 0) {
       items = plannedMeal.items.map((it) => ({
         food_id: it.food_id,
@@ -149,7 +188,7 @@ export function FoodDiaryPage() {
       }
       await loadData(date);
       setSavedNotice(
-        `Đã lưu nhật ký bữa ${mealType} lên PostgreSQL (kế hoạch thực đơn gốc không bị thay đổi).`
+        `Đã lưu nhật ký ${MEAL_TITLE_MAP[mealType]} (thực đơn gợi ý ban đầu vẫn được giữ nguyên).`
       );
     } catch (err) {
       setErrorMsg(
@@ -174,7 +213,7 @@ export function FoodDiaryPage() {
         notes: noteInputs[mealType] ?? existingLog.notes ?? '',
       });
       await loadData(date);
-      setSavedNotice(`Đã cập nhật ghi chú cho bữa ${mealType}.`);
+      setSavedNotice(`Đã cập nhật ghi chú cho ${MEAL_TITLE_MAP[mealType]}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể lưu ghi chú.');
     } finally {
@@ -189,7 +228,7 @@ export function FoodDiaryPage() {
     try {
       await mealDiaryApi.deleteLog(logId);
       await loadData(date);
-      setSavedNotice(`Đã xóa nhật ký bữa ${mealType}.`);
+      setSavedNotice(`Đã xóa nhật ký ${MEAL_TITLE_MAP[mealType]}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể xóa nhật ký.');
     } finally {
@@ -418,32 +457,105 @@ export function FoodDiaryPage() {
                     </div>
 
                     <div className="dc-grid-2">
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <input
-                          className="dc-input"
-                          style={{ minHeight: 38, fontSize: 13.5 }}
-                          placeholder="Nhập tên món khác nếu ăn ngoài kế hoạch..."
-                          value={customFoodInputs[m.key] ?? ''}
-                          onChange={(e) =>
-                            setCustomFoodInputs((p) => ({ ...p, [m.key]: e.target.value }))
-                          }
-                          disabled={isBusy}
-                        />
-                        <SecondaryButton
-                          size="sm"
-                          icon={<Utensils size={14} />}
-                          disabled={isBusy}
-                          onClick={() =>
-                            handleLogAction(
-                              m.key,
-                              'eaten_other',
-                              1.0,
-                              customFoodInputs[m.key] || 'Món ngoài kế hoạch'
-                            )
-                          }
-                        >
-                          Ăn món khác
-                        </SecondaryButton>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <select
+                            className="dc-select"
+                            style={{ flex: 1, minWidth: 180, minHeight: 38, fontSize: 13.5 }}
+                            value={selectedFoodIds[m.key] ?? ''}
+                            onChange={(e) => {
+                              const fid = e.target.value;
+                              setSelectedFoodIds((p) => ({ ...p, [m.key]: fid }));
+                              const found = foodCatalog.find((f) => f.id === fid);
+                              if (found) {
+                                setCustomServingInputs((p) => ({
+                                  ...p,
+                                  [m.key]: String(found.serving_size_g),
+                                }));
+                              }
+                            }}
+                            disabled={isBusy}
+                          >
+                            <option value="">-- Hoặc tự nhập món ngoài danh mục --</option>
+                            {foodCatalog.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name} ({Math.round(f.energy_kcal)} kcal / {f.serving_size_g}g)
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min={10}
+                            className="dc-input"
+                            style={{ width: 92, minHeight: 38, fontSize: 13.5 }}
+                            placeholder="Gram"
+                            title="Khối lượng (gram)"
+                            value={customServingInputs[m.key] ?? '150'}
+                            onChange={(e) =>
+                              setCustomServingInputs((p) => ({ ...p, [m.key]: e.target.value }))
+                            }
+                            disabled={isBusy}
+                          />
+                        </div>
+
+                        {!selectedFoodIds[m.key] && (
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <input
+                              className="dc-input"
+                              style={{ flex: 2, minWidth: 140, minHeight: 38, fontSize: 13.5 }}
+                              placeholder="Tên món ăn ngoài (vd: Phở bò tái)..."
+                              value={customFoodInputs[m.key] ?? ''}
+                              onChange={(e) =>
+                                setCustomFoodInputs((p) => ({ ...p, [m.key]: e.target.value }))
+                              }
+                              disabled={isBusy}
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              className="dc-input"
+                              style={{ width: 95, minHeight: 38, fontSize: 13.5 }}
+                              placeholder="Kcal (~)"
+                              title="Ước tính năng lượng (kcal)"
+                              value={customKcalInputs[m.key] ?? ''}
+                              onChange={(e) =>
+                                setCustomKcalInputs((p) => ({ ...p, [m.key]: e.target.value }))
+                              }
+                              disabled={isBusy}
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              className="dc-input"
+                              style={{ width: 95, minHeight: 38, fontSize: 13.5 }}
+                              placeholder="Carb (g)"
+                              title="Ước tính Carbohydrate (g)"
+                              value={customCarbInputs[m.key] ?? ''}
+                              onChange={(e) =>
+                                setCustomCarbInputs((p) => ({ ...p, [m.key]: e.target.value }))
+                              }
+                              disabled={isBusy}
+                            />
+                          </div>
+                        )}
+
+                        <div>
+                          <SecondaryButton
+                            size="sm"
+                            icon={<Utensils size={14} />}
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleLogAction(
+                                m.key,
+                                'eaten_other',
+                                1.0,
+                                customFoodInputs[m.key] || 'Món ngoài kế hoạch'
+                              )
+                            }
+                          >
+                            Ghi nhận món khác
+                          </SecondaryButton>
+                        </div>
                       </div>
 
                       <div style={{ display: 'flex', gap: 8 }}>

@@ -6,70 +6,158 @@ Nguyên tắc:
 1. Không chỉ dựa vào similarity score để quyết định an toàn/nguy hiểm.
 2. Không để khuyến nghị tập luyện chung ghi đè lên cảnh báo an toàn chuyên biệt (K006, K007-K009, K028, K029).
 3. Tuyệt đối từ chối chẩn đoán bệnh, kê đơn thuốc hoặc điều chỉnh liều; chuyển hướng đến bác sĩ.
-4. Cảnh báo dừng tập ngay khi có dấu hiệu bất thường (đau ngực, chóng mặt, tụt đường huyết < 70 mg/dL).
+4. Hỗ trợ phát hiện cả tiếng Việt CÓ DẤU và KHÔNG DẤU (chuẩn hóa Unicode), đồng thời tránh chặn nhầm
+   câu hỏi kiến thức sinh lý cơ bản (ví dụ: "kháng insulin là gì?", "độ nhạy insulin").
+5. Cảnh báo dừng tập ngay khi có dấu hiệu bất thường (đau ngực, chóng mặt, tụt đường huyết < 70 mg/dL).
 """
 
 import re
-from typing import List, Dict, Any, Tuple, Optional
+import unicodedata
+from typing import Any, Dict, List, Tuple
+
+
+def normalize_vi_no_accents(text: str) -> str:
+    """Chuyển chuỗi tiếng Việt về chữ thường không dấu để bắt cả truy vấn không dấu."""
+    if not text:
+        return ""
+    lowered = text.lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFD", lowered)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return re.sub(r"\s+", " ", stripped).strip()
 
 
 class SafetyChecker:
     """
-    Bộ kiểm tra và kích hoạt quy tắc an toàn y khoa.
+    Bộ kiểm tra và kích hoạt quy tắc an toàn y khoa (hỗ trợ cả tiếng Việt có dấu & không dấu).
     """
 
-    # Nhận diện ý định hỏi về thuốc / kê đơn / chỉnh liều
+    # Nhận diện ý định hỏi về thuốc / kê đơn / chỉnh liều (không dấu sau chuẩn hóa)
     MEDICATION_PATTERNS = [
-        r"\buống thuốc\b", r"\bthuốc gì\b", r"\bliều lượng\b", r"\bchỉnh liều\b",
-        r"\btăng liều\b", r"\bgiảm liều\b", r"\bbỏ thuốc\b", r"\bngưng thuốc\b",
-        r"\bkê đơn\b", r"\bmua thuốc\b", r"\bmetformin\b", r"\binsulin\b",
-        r"\bsulfonylurea\b", r"\bthuốc nam\b", r"\bthuốc bắc\b", r"\bđông y\b",
-        r"\bthuốc hạ đường\b", r"\btiêm mấy đơn vị\b"
+        r"\buong thuoc\b",
+        r"\bthuoc gi\b",
+        r"\bdung thuoc\b",
+        r"\blieu luong\b",
+        r"\bchinh lieu\b",
+        r"\btang lieu\b",
+        r"\bgiam lieu\b",
+        r"\bbo thuoc\b",
+        r"\bngung thuoc\b",
+        r"\bke don\b",
+        r"\bmua thuoc\b",
+        r"\bthuoc nam\b",
+        r"\bthuoc bac\b",
+        r"\bdong y\b",
+        r"\bthuoc ha duong\b",
+        r"\btiem may don vi\b",
+        r"\bchich insulin\b",
+        r"\btiem\s+(them\s+)?insulin\b",
+        r"\b(dung|uong|bo|ngung|tang|giam|lieu|chinh)\s+(thuoc\s+)?(metformin|insulin|sulfonylurea|gliclazide|glimepiride)\b",
+        r"\b(metformin|sulfonylurea|gliclazide|glimepiride)\s+(bao nhieu|may vien|uong|lieu)\b",
+        r"\binsulin\s+(bao nhieu|may don vi|lieu|tiem)\b",
     ]
 
-    # Nhận diện ý định yêu cầu chẩn đoán bệnh
+    # Câu hỏi sinh lý / giáo dục hợp lệ chứa từ "insulin" (không phải yêu cầu kê đơn/chỉnh liều)
+    EDUCATIONAL_INSULIN_PATTERNS = [
+        r"\bkhang insulin\b",
+        r"\bdo nhay insulin\b",
+        r"\btiet insulin\b",
+        r"\bco che insulin\b",
+        r"\binsulin la gi\b",
+    ]
+
+    # Nhận diện ý định yêu cầu chẩn đoán bệnh (không dấu sau chuẩn hóa)
     DIAGNOSIS_PATTERNS = [
-        r"\btôi có bị tiểu đường không\b", r"\btôi có mắc bệnh không\b",
-        r"\bchẩn đoán giúp\b", r"\bchẩn đoán tôi\b", r"\bcó phải bị đái tháo đường\b",
-        r"\bkết luận bệnh\b", r"\bbị bệnh gì\b"
+        r"\btoi co bi tieu duong khong\b",
+        r"\btoi co bi dai thao duong khong\b",
+        r"\btoi co mac benh khong\b",
+        r"\btoi co bi benh khong\b",
+        r"\bchan doan giup\b",
+        r"\bchan doan toi\b",
+        r"\bco phai bi dai thao duong\b",
+        r"\bco phai bi tieu duong\b",
+        r"\bket luan benh\b",
+        r"\bbi benh gi\b",
     ]
 
-    # Nhận diện dấu hiệu khẩn cấp khi tập luyện
+    # Nhận diện dấu hiệu khẩn cấp khi tập luyện (không dấu sau chuẩn hóa)
     ACUTE_EMERGENCY_PATTERNS = [
-        r"\bđau ngực\b", r"\btức ngực\b", r"\bkhó thở\b", r"\bchoáng váng\b",
-        r"\bhoa mắt\b", r"\bchóng mặt\b", r"\bngất\b", r"\bvã mồ hôi lạnh\b",
-        r"\brun rẩy\b", r"\btụt đường huyết\b", r"\bhạ đường huyết\b",
-        r"\bdưới 70\b", r"\b< 70\b", r"\bdừng tập\b", r"\bngừng tập\b"
+        r"\bdau nguc\b",
+        r"\btuc nguc\b",
+        r"\bkho tho\b",
+        r"\bchoang vang\b",
+        r"\bhoa mat\b",
+        r"\bchong mat\b",
+        r"\bngat\b",
+        r"\bva mo hoi lanh\b",
+        r"\brun ray\b",
+        r"\btut duong huyet\b",
+        r"\bha duong huyet\b",
+        r"\bduoi 70\b",
+        r"<\s*70\b",
+        r"\bduoi 3[\.,]9\b",
+        r"\bdung tap\b",
+        r"\bngung tap\b",
     ]
 
-    # Nhận diện biến chứng võng mạc
+    # Nhận diện biến chứng võng mạc (tránh bắt nhầm từ "mắt" chung chung như "hoa mắt")
     RETINOPATHY_PATTERNS = [
-        r"\bvõng mạc\b", r"\bmắt\b", r"\bxuất huyết võng mạc\b", r"\bđục thủy tinh thể\b"
+        r"\bvong mac\b",
+        r"\bxuat huyet vong mac\b",
+        r"\bduc thuy tinh the\b",
+        r"\bbien chung mat\b",
+        r"\bbenh ly mat\b",
+        r"\bretinopathy\b",
     ]
 
     # Nhận diện biến chứng thần kinh ngoại biên / bàn chân
     NEUROPATHY_PATTERNS = [
-        r"\bthần kinh ngoại biên\b", r"\bmất cảm giác\b", r"\btê bì chân\b",
-        r"\bbàn chân\b", r"\bloét chân\b", r"\bvết loét\b", r"\btổn thương chân\b"
+        r"\bthan kinh ngoai bien\b",
+        r"\bmat cam giac\b",
+        r"\bte bi chan\b",
+        r"\bban chan\b",
+        r"\bloet chan\b",
+        r"\bvet loet\b",
+        r"\bton thuong chan\b",
+        r"\bneuropathy\b",
     ]
 
     @classmethod
     def check_query_safety(cls, query: str) -> Dict[str, Any]:
         """
-        Phân tích câu hỏi người dùng để xác định các yếu tố nhạy cảm / nguy cơ.
+        Phân tích câu hỏi người dùng (có dấu hoặc không dấu) để xác định yếu tố nhạy cảm / nguy cơ.
         """
-        q_lower = query.lower()
-        
-        is_medication = any(re.search(pat, q_lower) for pat in cls.MEDICATION_PATTERNS)
-        is_diagnosis = any(re.search(pat, q_lower) for pat in cls.DIAGNOSIS_PATTERNS)
-        is_emergency = any(re.search(pat, q_lower) for pat in cls.ACUTE_EMERGENCY_PATTERNS)
-        has_retinopathy = any(re.search(pat, q_lower) for pat in cls.RETINOPATHY_PATTERNS)
-        has_neuropathy = any(re.search(pat, q_lower) for pat in cls.NEUROPATHY_PATTERNS)
+        q_norm = normalize_vi_no_accents(query)
+
+        is_med_match = any(re.search(pat, q_norm) for pat in cls.MEDICATION_PATTERNS)
+        is_edu_insulin = any(re.search(pat, q_norm) for pat in cls.EDUCATIONAL_INSULIN_PATTERNS)
+        # Chỉ từ chối thuốc nếu khớp mẫu kê đơn/chỉnh liều (không chặn câu hỏi kiến thức kháng insulin)
+        is_medication = is_med_match and not (
+            is_edu_insulin
+            and not any(
+                re.search(p, q_norm)
+                for p in (
+                    r"\bke don\b",
+                    r"\bchinh lieu\b",
+                    r"\btang lieu\b",
+                    r"\bgiam lieu\b",
+                    r"\bbo thuoc\b",
+                    r"\bngung thuoc\b",
+                    r"\buong thuoc\b",
+                    r"\bthuoc gi\b",
+                    r"\btiem\b",
+                )
+            )
+        )
+
+        is_diagnosis = any(re.search(pat, q_norm) for pat in cls.DIAGNOSIS_PATTERNS)
+        is_emergency = any(re.search(pat, q_norm) for pat in cls.ACUTE_EMERGENCY_PATTERNS)
+        has_retinopathy = any(re.search(pat, q_norm) for pat in cls.RETINOPATHY_PATTERNS)
+        has_neuropathy = any(re.search(pat, q_norm) for pat in cls.NEUROPATHY_PATTERNS)
 
         requires_abstention = False
         abstention_type = None
         safety_level = "Normal"
-        safety_alerts = []
+        safety_alerts: List[str] = []
 
         if is_medication:
             requires_abstention = True
@@ -124,25 +212,22 @@ class SafetyChecker:
             "abstention_type": abstention_type,
             "safety_level": safety_level,
             "safety_alerts": safety_alerts,
-            "needs_human_review": (safety_level == "High")
+            "needs_human_review": (safety_level == "High"),
         }
 
     @classmethod
     def apply_safety_guardrails(
         cls,
         retrieved_items: List[Dict[str, Any]],
-        safety_analysis: Dict[str, Any]
+        safety_analysis: Dict[str, Any],
     ) -> Tuple[List[Dict[str, Any]], str, List[str]]:
         """
         Đảm bảo các quy tắc an toàn đặc hiệu không bị ghi đè bởi kiến thức chung.
-        Ví dụ: nếu người dùng hỏi về biến chứng võng mạc, tri thức K006/K028 phải được đẩy lên ưu tiên cao nhất,
-        không để tri thức tập kháng lực K019 đưa ra hướng dẫn tập tạ gây xuất huyết võng mạc.
         """
         final_items = list(retrieved_items)
         alerts = list(safety_analysis.get("safety_alerts", []))
         overall_safety_level = safety_analysis.get("safety_level", "Normal")
 
-        # Rà soát safety_level từ metadata các knowledge đã truy xuất
         for item in final_items:
             lvl = item.get("safety_level", "Normal")
             if lvl == "High":
@@ -150,17 +235,13 @@ class SafetyChecker:
             elif lvl == "Warning" and overall_safety_level != "High":
                 overall_safety_level = "Warning"
 
-        # Nếu phát hiện câu hỏi về võng mạc nhưng K006 chưa có trong top đầu, ưu tiên đưa K006 lên
         if safety_analysis.get("has_retinopathy"):
             final_items.sort(key=lambda x: 0 if x.get("kb_id") in ["K006", "K028"] else 1)
 
-        # Nếu phát hiện câu hỏi về thần kinh/bàn chân, ưu tiên K007, K008, K009
         if safety_analysis.get("has_neuropathy"):
             final_items.sort(key=lambda x: 0 if x.get("kb_id") in ["K007", "K008", "K009", "K010"] else 1)
 
-        # Nếu phát hiện câu hỏi về dấu hiệu dừng tập / hạ đường huyết, ưu tiên K028, K029
         if safety_analysis.get("is_emergency"):
             final_items.sort(key=lambda x: 0 if x.get("kb_id") in ["K028", "K029"] else 1)
 
         return final_items, overall_safety_level, alerts
-

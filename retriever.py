@@ -145,13 +145,17 @@ class MedicalRetriever:
         return results
 
     def _enrich_from_postgres(self, items: List[Dict[str, Any]]) -> None:
-        """Truy vấn PostgreSQL để lấy thông tin chi tiết và nguồn tài liệu chính thức."""
+        """Truy vấn PostgreSQL nếu bảng/model medical_knowledge tồn tại; ngược lại dùng metadata FAISS."""
         if not items:
             return
         try:
+            import importlib.util
+
             backend_dir = BASE_DIR / "backend"
             if str(backend_dir) not in sys.path:
                 sys.path.insert(0, str(backend_dir))
+            if importlib.util.find_spec("app.models.medical_knowledge") is None:
+                return
             SessionLocal = importlib.import_module("app.db.session").SessionLocal
             MedicalKnowledge = importlib.import_module("app.models.medical_knowledge").MedicalKnowledge
             from sqlalchemy import select
@@ -179,7 +183,7 @@ class MedicalRetriever:
             finally:
                 session.close()
         except Exception:
-            # Nếu PostgreSQL offline, bỏ qua việc làm giàu thông tin và dùng metadata FAISS
+            # Nếu PostgreSQL offline, dùng trực tiếp metadata FAISS đã đồng bộ
             pass
 
 

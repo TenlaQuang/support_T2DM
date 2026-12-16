@@ -42,7 +42,9 @@ def list_foods_endpoint(
 def create_food_endpoint(
     food_in: FoodCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> FoodResponse:
+    _ = current_user
     return food_service.create_food(db, food_in)
 
 
@@ -53,7 +55,9 @@ def create_food_endpoint(
 )
 def seed_sample_endpoint(
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> dict:
+    _ = current_user
     added = food_service.seed_sample_foods_if_empty(db)
     return {"message": "Sample foods seeded successfully", "added_count": added}
 
@@ -120,7 +124,9 @@ def update_food_endpoint(
     food_id: uuid.UUID,
     food_in: FoodUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> FoodResponse:
+    _ = current_user
     food = food_service.update_food(db, food_id, food_in)
     if not food:
         raise HTTPException(
@@ -139,7 +145,9 @@ def update_food_endpoint(
 def delete_food_endpoint(
     food_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> dict:
+    _ = current_user
     success = food_service.delete_food(db, food_id)
     if not success:
         raise HTTPException(

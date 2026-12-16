@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Bot,
   ExternalLink,
@@ -8,11 +8,14 @@ import {
   Sparkles,
   Trash2,
   User,
+  UserCheck,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
+import { useAuth } from '../context/AuthContext';
 import { PrimaryButton, SecondaryButton } from '../components/ui/Buttons';
 import { WarningCard } from '../components/ui/Cards';
 import { StatusBadge } from '../components/ui/Badges';
+import { MarkdownText } from '../components/ui/MarkdownText';
 import { PageHeader } from '../components/ui/NavigationUI';
 import { aiConsultationApi } from '../services/nutritionApi';
 import type { AIConsultationResponse } from '../types/nutrition';
@@ -34,13 +37,44 @@ const SUGGESTED_QUESTIONS: string[] = [
 ];
 
 export function AIConsultationPage() {
+  const { user } = useAuth();
+  const storageKey = user?.id ? `dc_ai_chat_history_${user.id}` : 'dc_ai_chat_history';
+
   const [question, setQuestion] = useState('');
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [turns, setTurns] = useState<ChatTurn[]>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((t: ChatTurn) => !t.pending).slice(-20)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    try {
+      const settled = turns.filter((t) => !t.pending).slice(-20);
+      localStorage.setItem(storageKey, JSON.stringify(settled));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [turns, storageKey]);
 
   const sendQuestion = async (rawText: string) => {
     const clean = rawText.trim();
     if (!clean || submitting) return;
+
+    const recentHistory = turns
+      .filter((t) => !t.pending && t.response && !t.response.abstained)
+      .slice(-3)
+      .map((t) => ({
+        question: t.question,
+        answer: (t.response?.answer || '').slice(0, 600),
+      }));
 
     const turnId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setTurns((prev) => [...prev, { id: turnId, question: clean, pending: true }]);
@@ -48,7 +82,11 @@ export function AIConsultationPage() {
     setSubmitting(true);
 
     try {
-      const res = await aiConsultationApi.consult({ question: clean, top_k: 4 });
+      const res = await aiConsultationApi.consult({
+        question: clean,
+        top_k: 4,
+        history: recentHistory,
+      });
       setTurns((prev) =>
         prev.map((t) => (t.id === turnId ? { ...t, response: res, pending: false } : t))
       );
@@ -85,7 +123,14 @@ export function AIConsultationPage() {
             <SecondaryButton
               size="sm"
               icon={<Trash2 size={14} />}
-              onClick={() => setTurns([])}
+              onClick={() => {
+                setTurns([]);
+                try {
+                  localStorage.removeItem(storageKey);
+                } catch {
+                  // ignore
+                }
+              }}
               disabled={submitting}
             >
               Xóa hội thoại
@@ -214,6 +259,14 @@ export function AIConsultationPage() {
                           : 'Từ chối an toàn y khoa'
                         : `Mức an toàn: ${res.safety_level}`}
                     </StatusBadge>
+                    {res.personalized_context_used && (
+                      <StatusBadge tone="success">
+                        <UserCheck size={12} />
+                        <span>
+                          Cá thể hóa ẩn danh{res.personalized_summary ? `: ${res.personalized_summary}` : ''}
+                        </span>
+                      </StatusBadge>
+                    )}
                     {res.latency_ms > 0 && (
                       <span style={{ fontSize: 12, color: 'var(--dc-text-secondary)' }}>
                         {(res.latency_ms / 1000).toFixed(2)}s
@@ -240,11 +293,10 @@ export function AIConsultationPage() {
                     style={{
                       fontSize: 14.5,
                       lineHeight: 1.65,
-                      whiteSpace: 'pre-wrap',
                       color: 'var(--dc-text-primary)',
                     }}
                   >
-                    {res.answer}
+                    <MarkdownText content={res.answer} />
                   </div>
 
                   {res.needs_human_review && (

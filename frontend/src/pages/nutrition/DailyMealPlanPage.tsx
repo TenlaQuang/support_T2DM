@@ -179,8 +179,9 @@ export function DailyMealPlanPage() {
           serving_g: Math.max(1, Number((it.serving_size_g * it.serving_multiplier).toFixed(1))),
         })),
       });
+      const mealVi = MEALS_ORDER.find((x) => x.key === mealType)?.title ?? mealType;
       setToast(
-        `Đã ghi nhận bữa ${mealType} vào Nhật ký ăn uống trên máy chủ (kế hoạch gốc vẫn được giữ nguyên).`
+        `Đã ghi nhận ${mealVi.toLowerCase()} vào Nhật ký ăn uống (thực đơn gợi ý gốc vẫn được giữ nguyên).`
       );
     } catch (err) {
       setLoadError(

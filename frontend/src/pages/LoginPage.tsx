@@ -70,7 +70,7 @@ export function LoginPage() {
             <Activity size={24} />
           </div>
           <div>
-            <h1 className="brand-title">DiaCare AI</h1>
+            <h1 className="brand-title">Diabetes Care</h1>
             <p className="brand-subtitle">Hỗ trợ tự quản lý Đái tháo đường Type 2</p>
           </div>
         </div>

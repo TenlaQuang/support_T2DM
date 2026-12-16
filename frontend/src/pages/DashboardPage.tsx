@@ -4,8 +4,11 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  Bot,
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
+  Dumbbell,
   FileText,
   Flame,
   HeartPulse,
@@ -32,6 +35,7 @@ import {
   toLocalIsoDate,
 } from '../components/dashboard/dashboardHelpers';
 import { useAuth } from '../context/AuthContext';
+import { exerciseApi } from '../services/exerciseApi';
 import { glucoseApi } from '../services/glucoseApi';
 import {
   foodsApi,
@@ -40,6 +44,7 @@ import {
   nutritionBackendApi,
   progressApi,
 } from '../services/nutritionApi';
+import type { ExerciseWeeklyStats } from '../types/exercise';
 import type { GlucoseRecord, GlucoseStats } from '../types/glucose';
 import type {
   BackendSafetyAlert,
@@ -61,6 +66,7 @@ interface DashboardDataState {
   foods: FoodItem[];
   recentGlucose: GlucoseRecord[];
   glucoseStats: GlucoseStats | null;
+  exerciseStats: ExerciseWeeklyStats | null;
 }
 
 const EMPTY_STATE: DashboardDataState = {
@@ -72,6 +78,7 @@ const EMPTY_STATE: DashboardDataState = {
   foods: [],
   recentGlucose: [],
   glucoseStats: null,
+  exerciseStats: null,
 };
 
 const ALERT_PRIORITY: Record<BackendSafetyAlert['level'], number> = {
@@ -83,11 +90,11 @@ const ALERT_PRIORITY: Record<BackendSafetyAlert['level'], number> = {
 
 const QUICK_ACTION_TILES = [
   { to: '/nutrition/generate', label: 'Tạo thực đơn', icon: Sparkles },
-  { to: '/nutrition/daily', label: 'Thực đơn hôm nay', icon: Utensils },
-  { to: '/nutrition/diary', label: 'Nhật ký ăn uống', icon: ClipboardList },
+  { to: '/ai-consultation', label: 'Tư vấn AI', icon: Bot },
+  { to: '/exercise', label: 'Luyện tập AI', icon: Dumbbell },
   { to: '/health-tracking', label: 'Ghi đường huyết', icon: Activity },
-  { to: '/nutrition/progress', label: 'Tiến triển & Cân nặng', icon: TrendingUp },
-  { to: '/nutrition/safety', label: 'Cảnh báo an toàn', icon: ShieldAlert },
+  { to: '/nutrition/diary', label: 'Nhật ký ăn uống', icon: ClipboardList },
+  { to: '/nutrition/progress', label: 'Tiến triển', icon: TrendingUp },
 ];
 
 export function DashboardPage() {
@@ -124,6 +131,7 @@ export function DashboardPage() {
           foodsApi.list({ limit: 100 }),
           glucoseApi.listByUser(user.id, { limit: 5 }),
           glucoseApi.getStats(user.id, 'mmol/L'),
+          exerciseApi.getStats(7),
         ]);
 
         const [
@@ -135,6 +143,7 @@ export function DashboardPage() {
           foodsRes,
           glucoseListRes,
           glucoseStatsRes,
+          exerciseStatsRes,
         ] = results;
 
         setData({
@@ -154,6 +163,10 @@ export function DashboardPage() {
           glucoseStats:
             glucoseStatsRes.status === 'fulfilled'
               ? glucoseStatsRes.value
+              : null,
+          exerciseStats:
+            exerciseStatsRes.status === 'fulfilled'
+              ? exerciseStatsRes.value
               : null,
         });
       } finally {
@@ -205,7 +218,9 @@ export function DashboardPage() {
       ? 'error'
       : 'warning';
   const safetyTargetRoute =
-    topAlert && topAlert.code !== 'INCOMPLETE_PROFILE'
+    topAlert &&
+    topAlert.code !== 'INCOMPLETE_PROFILE' &&
+    topAlert.code !== 'MISSING_PROFILE_FIELDS'
       ? '/nutrition/safety'
       : '/nutrition/profile';
   const safetyActionLabel = !hasSafetyIssue
@@ -433,6 +448,90 @@ export function DashboardPage() {
           <LoadingSkeleton rows={6} />
         ) : (
           <>
+            {/* 2b. HƯỚNG DẪN BẮT ĐẦU NHANH 3 BƯỚC CHO NGƯỜI MỚI */}
+            {isProfileIncomplete && (
+              <section
+                className="dc-card"
+                style={{
+                  border: '1.5px solid var(--dc-primary-border)',
+                  background: 'linear-gradient(135deg, #F0FDF4 0%, #FFFFFF 100%)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <h2 style={{ fontSize: 16.5, marginBottom: 2 }}>
+                      Bắt đầu nhanh với Diabetes Care (3 bước)
+                    </h2>
+                    <p style={{ fontSize: 13.5, color: 'var(--dc-text-secondary)', margin: 0 }}>
+                      Hoàn thiện hồ sơ cá nhân để hệ thống cá thể hóa thực đơn, cảnh báo an toàn và bài tập phù hợp nhất.
+                    </p>
+                  </div>
+                </div>
+                <div className="dc-grid-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/nutrition/profile')}
+                    style={{
+                      textAlign: 'left',
+                      padding: 12,
+                      borderRadius: 12,
+                      border: '1px solid var(--dc-primary)',
+                      background: '#FFFFFF',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--dc-primary)' }}>
+                      Bước 1: Điền Hồ sơ sức khỏe
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--dc-text-secondary)', marginTop: 4 }}>
+                      Chiều cao, cân nặng, bệnh đồng mắc & dị ứng thực phẩm.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/nutrition/generate')}
+                    style={{
+                      textAlign: 'left',
+                      padding: 12,
+                      borderRadius: 12,
+                      border: '1px solid var(--dc-border)',
+                      background: '#FFFFFF',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--dc-text-primary)' }}>
+                      Bước 2: Tạo thực đơn hôm nay
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--dc-text-secondary)', marginTop: 4 }}>
+                      Nhận thực đơn chuẩn Đĩa ăn ĐTĐ kèm giải thích y khoa.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/exercise')}
+                    style={{
+                      textAlign: 'left',
+                      padding: 12,
+                      borderRadius: 12,
+                      border: '1px solid var(--dc-border)',
+                      background: '#FFFFFF',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--dc-text-primary)' }}>
+                      Bước 3: Tập vận động nhẹ & Hỏi AI
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--dc-text-secondary)', marginTop: 4 }}>
+                      Tập 4 bài an toàn tại nhà với camera hoặc hỏi đáp tri thức.
+                    </div>
+                  </button>
+                </div>
+              </section>
+            )}
+
             {/* 3. 4 THẺ KPI CHI TIẾT */}
             <DashboardKpiGrid
               latestGlucose={data.recentGlucose[0] ?? null}
@@ -443,6 +542,77 @@ export function DashboardPage() {
               progress={data.progress}
               onNavigate={navigate}
             />
+
+            {/* 3b. HAI TRỤ CỘT AI: LUYỆN TẬP TUẦN (WHO 150 PHÚT) & TƯ VẤN TRI THỨC AI */}
+            <section className="dc-grid-2">
+              <div className="dc-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Dumbbell size={18} color="var(--dc-primary)" />
+                    <h2 style={{ fontSize: 16 }}>Vận động tuần này (Mục tiêu WHO)</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="lc-side-action"
+                    onClick={() => navigate('/exercise')}
+                  >
+                    Vào phòng tập
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 13.5 }}>
+                  <span>
+                    <strong style={{ fontSize: 22, color: 'var(--dc-primary)' }}>
+                      {data.exerciseStats?.total_duration_minutes ?? 0}
+                    </strong>{' '}
+                    / {data.exerciseStats?.weekly_goal_minutes ?? 150} phút
+                  </span>
+                  <span style={{ color: 'var(--dc-text-secondary)' }}>
+                    {data.exerciseStats?.total_sessions ?? 0} buổi · {data.exerciseStats?.total_reps ?? 0} nhịp
+                    {data.exerciseStats?.avg_posture_score != null
+                      ? ` · Tư thế ${data.exerciseStats.avg_posture_score}%`
+                      : ''}
+                  </span>
+                </div>
+                <div style={{ height: 9, background: '#E2E8F0', borderRadius: 999, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, data.exerciseStats?.goal_progress_pct ?? 0)}%`,
+                      height: '100%',
+                      background: 'var(--dc-primary)',
+                      borderRadius: 999,
+                    }}
+                  />
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--dc-text-secondary)' }}>
+                  Giám sát tư thế bằng MediaPipe Pose ngay trên trình duyệt — không lưu video, có hướng dẫn giọng nói.
+                </div>
+              </div>
+
+              <div className="dc-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Bot size={18} color="var(--dc-secondary)" />
+                    <h2 style={{ fontSize: 16 }}>Trợ lý Tư vấn Y khoa AI (RAG)</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="lc-side-action"
+                    onClick={() => navigate('/ai-consultation')}
+                  >
+                    Đặt câu hỏi
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+                <p style={{ fontSize: 13.5, color: 'var(--dc-text-secondary)', margin: 0, lineHeight: 1.55 }}>
+                  Hỏi đáp kiến thức dinh dưỡng, đường huyết và tập luyện có trích dẫn nguồn ADA, WHO, IDF và Bộ Y tế — tự động tham chiếu hồ sơ sức khỏe ẩn danh của bạn.
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--dc-primary)', fontWeight: 600, marginTop: 'auto' }}>
+                  <CheckCircle2 size={15} />
+                  <span>Không kê đơn, không chẩn đoán — luôn kèm trích dẫn nguồn xác thực</span>
+                </div>
+              </div>
+            </section>
 
             {/* 4. THỰC ĐƠN HÔM NAY (4 BỮA) */}
             <TodayMealsSection

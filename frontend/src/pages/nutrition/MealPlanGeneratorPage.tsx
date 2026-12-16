@@ -34,6 +34,50 @@ const MISSING_FIELD_LABELS: Record<string, string> = {
   activity_level: 'Mức vận động',
 };
 
+const SEX_LABELS: Record<string, string> = {
+  male: 'Nam',
+  female: 'Nữ',
+  other: 'Khác',
+};
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  sedentary: 'Ít vận động',
+  light: 'Vận động nhẹ',
+  moderate: 'Vận động vừa',
+  active: 'Vận động nhiều',
+  very_active: 'Vận động rất nhiều',
+};
+
+const DIET_LABELS: Record<string, string> = {
+  normal: 'Cân bằng (Plate Method)',
+  vegetarian: 'Ăn chay',
+  vegan: 'Thuần chay',
+  low_carb: 'Giảm tinh bột (Low Carb)',
+  low_sodium: 'Ít muối (Low Sodium)',
+};
+
+const ALLERGY_LABELS: Record<string, string> = {
+  shellfish: 'Hải sản có vỏ',
+  fish: 'Cá',
+  seafood: 'Hải sản chung',
+  egg: 'Trứng',
+  dairy: 'Sữa & chế phẩm sữa',
+  soy: 'Đậu nành',
+  peanut: 'Đậu phộng',
+  tree_nut: 'Hạt cây',
+  gluten: 'Gluten',
+  sesame: 'Mè (vừng)',
+};
+
+const COMORBIDITY_LABELS: Record<string, string> = {
+  type2_diabetes: 'Đái tháo đường Type 2',
+  hypertension: 'Tăng huyết áp',
+  ckd: 'Bệnh thận mạn (CKD)',
+  dyslipidemia: 'Rối loạn mỡ máu',
+  retinopathy: 'Bệnh võng mạc ĐTĐ',
+  neuropathy: 'Thần kinh ngoại biên',
+};
+
 function todayStr(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -323,10 +367,17 @@ export function MealPlanGeneratorPage() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
             <div>Ngày sinh: <strong>{profile?.date_of_birth || 'Chưa có'}</strong></div>
-            <div>Giới tính: <strong>{profile?.sex || 'Chưa có'}</strong></div>
+            <div>Giới tính: <strong>{profile?.sex ? (SEX_LABELS[profile.sex] ?? profile.sex) : 'Chưa có'}</strong></div>
             <div>Chiều cao: <strong>{profile?.height_cm != null ? `${profile.height_cm} cm` : 'Chưa có'}</strong></div>
             <div>Cân nặng: <strong>{profile?.weight_kg != null ? `${profile.weight_kg} kg` : 'Chưa có'}</strong></div>
-            <div>Mức vận động: <strong>{profile?.activity_level || 'Chưa có'}</strong></div>
+            <div>
+              Mức vận động:{' '}
+              <strong>
+                {profile?.activity_level
+                  ? (ACTIVITY_LABELS[profile.activity_level] ?? profile.activity_level)
+                  : 'Chưa có'}
+              </strong>
+            </div>
             <div>
               Mục tiêu năng lượng:{' '}
               <strong>
@@ -335,15 +386,23 @@ export function MealPlanGeneratorPage() {
                   : 'Chưa tính được'}
               </strong>
             </div>
-            <div>Mục tiêu: <strong>{goal === 'weight_loss' ? 'Giảm cân' : 'Duy trì'}</strong></div>
-            <div>Chế độ ăn: <strong>{diet}</strong></div>
+            <div>Mục tiêu: <strong>{goal === 'weight_loss' ? 'Giảm cân an toàn' : 'Duy trì cân nặng'}</strong></div>
+            <div>Chế độ ăn: <strong>{DIET_LABELS[diet] ?? diet}</strong></div>
             <div>
               Dị ứng:{' '}
-              <strong>{profileAllergies.length > 0 ? profileAllergies.join(', ') : 'Không'}</strong>
+              <strong>
+                {profileAllergies.length > 0
+                  ? profileAllergies.map((a) => ALLERGY_LABELS[a.toLowerCase()] ?? a).join(', ')
+                  : 'Không'}
+              </strong>
             </div>
             <div>
               Bệnh lý:{' '}
-              <strong>{profileComorbidities.length > 0 ? profileComorbidities.join(', ') : 'Đái tháo đường Type 2'}</strong>
+              <strong>
+                {profileComorbidities.length > 0
+                  ? profileComorbidities.map((c) => COMORBIDITY_LABELS[c.toLowerCase()] ?? c).join(', ')
+                  : 'Đái tháo đường Type 2'}
+              </strong>
             </div>
           </div>
 

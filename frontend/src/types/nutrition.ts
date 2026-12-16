@@ -132,10 +132,16 @@ export interface MealRecommendationRequest {
   target_date?: string | null;
 }
 
+export interface AIChatHistoryItem {
+  question: string;
+  answer: string;
+}
+
 export interface AIConsultationRequest {
   question: string;
   top_k?: number;
   topic?: string | null;
+  history?: AIChatHistoryItem[];
 }
 
 export interface AICitationItem {
@@ -165,6 +171,8 @@ export interface AIConsultationResponse {
   is_mock: boolean;
   fallback_used: boolean;
   latency_ms: number;
+  personalized_context_used?: boolean;
+  personalized_summary?: string | null;
 }
 
 /** Khớp chính xác schema backend MealRecommendationResponse (Đợt 6A + 6B) */

@@ -49,3 +49,9 @@ class GlucoseStatsResponse(BaseModel):
     min_value: Optional[float] = None
     max_value: Optional[float] = None
     unit: str = "mmol/L"
+    fasting_avg: Optional[float] = None
+    post_meal_avg: Optional[float] = None
+    time_in_range_pct: Optional[float] = None
+    estimated_hba1c: Optional[float] = None
+    hypo_count: int = 0
+    hyper_count: int = 0

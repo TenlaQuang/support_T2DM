@@ -1,4 +1,4 @@
-import { ApiError, getStoredToken } from './api';
+import { ApiError, getStoredToken, notifyAuthExpired } from './api';
 import type {
   ExerciseSafetyCheck,
   ExerciseSessionCreatePayload,
@@ -9,7 +9,7 @@ import type {
 } from '../types/exercise';
 
 const BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8001/api/v1'
 ).replace(/\/+$/, '');
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -38,6 +38,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      notifyAuthExpired();
+    }
     const detail =
       data && typeof data === 'object' && 'detail' in data
         ? (data as { detail: unknown }).detail

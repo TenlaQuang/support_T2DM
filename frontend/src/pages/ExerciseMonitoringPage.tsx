@@ -16,6 +16,8 @@ import {
   Trash2,
   Upload,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { PrimaryButton, SecondaryButton } from '../components/ui/Buttons';
@@ -55,6 +57,43 @@ function formatDuration(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function playTone(freq = 660, durationMs = 110, volume = 0.08) {
+  try {
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.value = volume;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    window.setTimeout(() => {
+      osc.stop();
+      void ctx.close();
+    }, durationMs);
+  } catch {
+    // Ignore audio context autoplay restrictions silently
+  }
+}
+
+function speakVi(text: string) {
+  try {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'vi-VN';
+    utter.rate = 1.02;
+    utter.volume = 0.95;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // Ignore browser speech synthesis failures
+  }
+}
+
 export function ExerciseMonitoringPage() {
   const [activeTab, setActiveTab] = useState<ViewTab>('library');
   const [loading, setLoading] = useState(true);
@@ -82,6 +121,8 @@ export function ExerciseMonitoringPage() {
   const [fps, setFps] = useState(0);
   const [frameResult, setFrameResult] = useState<PoseFrameResult | null>(null);
   const [emergencyModal, setEmergencyModal] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [countdownSec, setCountdownSec] = useState<number | null>(null);
 
   // Summary state before persisting
   const [pendingSummary, setPendingSummary] = useState<{
@@ -108,10 +149,21 @@ export function ExerciseMonitoringPage() {
   const runningRef = useRef<boolean>(false);
   const lastVideoTimeRef = useRef<number>(-1);
   const lastTsMsRef = useRef<number>(0);
+  const voiceEnabledRef = useRef<boolean>(true);
+  const lastSpokenRepRef = useRef<number>(0);
+  const lastSpokenFeedbackRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+  const countdownIntervalRef = useRef<number | null>(null);
   const fpsCounterRef = useRef<{ frames: number; lastMark: number }>({
     frames: 0,
     lastMark: performance.now(),
   });
+
+  useEffect(() => {
+    voiceEnabledRef.current = voiceEnabled;
+    if (!voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }, [voiceEnabled]);
 
   const loadAllData = useCallback(async () => {
     setLoading(true);
@@ -153,6 +205,14 @@ export function ExerciseMonitoringPage() {
     pausedRef.current = false;
     setIsRunning(false);
     setIsPaused(false);
+    setCountdownSec(null);
+    if (countdownIntervalRef.current !== null) {
+      window.clearInterval(countdownIntervalRef.current);
+      countdownIntervalRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -163,30 +223,34 @@ export function ExerciseMonitoringPage() {
     }
     if (videoRef.current) {
       videoRef.current.pause();
-      if (inputMode === 'webcam') {
-        videoRef.current.srcObject = null;
-      }
+      videoRef.current.srcObject = null;
     }
-  }, [inputMode]);
+  }, []);
 
   useEffect(() => {
     return () => {
       stopMediaAndLoop();
+    };
+  }, [stopMediaAndLoop]);
+
+  useEffect(() => {
+    return () => {
       if (uploadedVideoUrl) {
         URL.revokeObjectURL(uploadedVideoUrl);
       }
     };
-  }, [stopMediaAndLoop, uploadedVideoUrl]);
+  }, [uploadedVideoUrl]);
 
-  // Timer tick while session is actively running
+  // Timer tick while session is actively running (after countdown finishes)
   useEffect(() => {
-    if (!isRunning || isPaused) return;
+    if (!isRunning || isPaused || countdownSec !== null) return;
     const id = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isRunning, isPaused]);
+  }, [isRunning, isPaused, countdownSec]);
 
+  const canProceedMedical = safetyCheck ? safetyCheck.can_proceed_light_exercise : true;
   const allChecklistConfirmed =
     checkedSafetyItems.length > 0 && checkedSafetyItems.every(Boolean);
 
@@ -311,8 +375,8 @@ export function ExerciseMonitoringPage() {
 
       const analyzer = new ExercisePoseAnalyzer(selectedEx.code);
       analyzerRef.current = analyzer;
-      startTimeMsRef.current = Date.now();
-      startedIsoRef.current = new Date().toISOString();
+      lastSpokenRepRef.current = 0;
+      lastSpokenFeedbackRef.current = { code: '', at: 0 };
       lastVideoTimeRef.current = -1;
       lastTsMsRef.current = 0;
       fpsCounterRef.current = { frames: 0, lastMark: performance.now() };
@@ -322,73 +386,141 @@ export function ExerciseMonitoringPage() {
       setIsRunning(true);
       runningRef.current = true;
 
-      const loop = () => {
+      const beginPoseTracking = () => {
         if (!runningRef.current) return;
-        const v = videoRef.current;
-        const c = canvasRef.current;
-        if (!v || !c) return;
-
-        // If uploaded video finished playing naturally, auto-open summary
-        if (inputMode === 'video_upload' && v.ended) {
-          finishSession('completed');
-          return;
+        startTimeMsRef.current = Date.now();
+        startedIsoRef.current = new Date().toISOString();
+        if (voiceEnabledRef.current) {
+          playTone(880, 160, 0.1);
+          speakVi('Bắt đầu tập');
         }
 
-        if (!pausedRef.current && v.readyState >= 2 && v.videoWidth > 0) {
-          if (c.width !== v.videoWidth || c.height !== v.videoHeight) {
-            c.width = v.videoWidth;
-            c.height = v.videoHeight;
+        const loop = () => {
+          if (!runningRef.current) return;
+          const v = videoRef.current;
+          const c = canvasRef.current;
+          if (!v || !c) return;
+
+          if (inputMode === 'video_upload' && v.ended) {
+            finishSession('completed');
+            return;
           }
 
-          if (v.currentTime !== lastVideoTimeRef.current) {
-            lastVideoTimeRef.current = v.currentTime;
-            const nowPerf = performance.now();
-            const tsMs = Math.max(Math.round(nowPerf), lastTsMsRef.current + 1);
-            lastTsMsRef.current = tsMs;
+          if (!pausedRef.current && v.readyState >= 2 && v.videoWidth > 0) {
+            if (c.width !== v.videoWidth || c.height !== v.videoHeight) {
+              c.width = v.videoWidth;
+              c.height = v.videoHeight;
+            }
 
-            try {
-              const detection = landmarker.detectForVideo(v, tsMs);
-              const lms = detection.landmarks?.[0] ?? null;
-              const elapsed = (Date.now() - startTimeMsRef.current) / 1000;
-              const result = analyzer.processFrame(lms, elapsed);
-              setFrameResult(result);
+            if (v.currentTime !== lastVideoTimeRef.current) {
+              lastVideoTimeRef.current = v.currentTime;
+              const nowPerf = performance.now();
+              const tsMs = Math.max(Math.round(nowPerf), lastTsMsRef.current + 1);
+              lastTsMsRef.current = tsMs;
 
-              const ctx = c.getContext('2d');
-              if (ctx) {
-                if (lms) {
-                  drawPoseSkeleton(
-                    ctx,
-                    lms,
-                    c.width,
-                    c.height,
-                    result.activeFeedback.length > 0
-                  );
-                } else {
-                  ctx.clearRect(0, 0, c.width, c.height);
+              try {
+                const detection = landmarker.detectForVideo(v, tsMs);
+                const lms = detection.landmarks?.[0] ?? null;
+                const elapsed = (Date.now() - startTimeMsRef.current) / 1000;
+                const result = analyzer.processFrame(lms, elapsed, v.videoWidth, v.videoHeight);
+                setFrameResult(result);
+
+                // Audio & Vietnamese voice cues (debounced for comfortable pacing at 2.5m)
+                if (voiceEnabledRef.current) {
+                  if (result.repCount > lastSpokenRepRef.current) {
+                    lastSpokenRepRef.current = result.repCount;
+                    playTone(780, 110, 0.09);
+                    if (selectedEx && result.repCount === selectedEx.target_reps_default) {
+                      speakVi(`Hoàn thành ${result.repCount} nhịp. Rất tốt!`);
+                    } else {
+                      speakVi(`Nhịp ${result.repCount}`);
+                    }
+                  } else if (result.activeFeedback.length > 0) {
+                    const topFb = result.activeFeedback[0];
+                    const nowMs = Date.now();
+                    if (
+                      topFb.code !== 'NO_PERSON_DETECTED' &&
+                      (topFb.code !== lastSpokenFeedbackRef.current.code ||
+                        nowMs - lastSpokenFeedbackRef.current.at > 5000)
+                    ) {
+                      lastSpokenFeedbackRef.current = { code: topFb.code, at: nowMs };
+                      speakVi(topFb.message.split('—')[0].trim());
+                    }
+                  }
                 }
-              }
 
-              // Update FPS readout every ~1s
-              fpsCounterRef.current.frames += 1;
-              if (nowPerf - fpsCounterRef.current.lastMark >= 1000) {
-                setFps(
-                  Math.round(
-                    (fpsCounterRef.current.frames * 1000) /
-                      (nowPerf - fpsCounterRef.current.lastMark)
-                  )
-                );
-                fpsCounterRef.current = { frames: 0, lastMark: nowPerf };
+                const ctx = c.getContext('2d');
+                if (ctx) {
+                  if (lms) {
+                    drawPoseSkeleton(
+                      ctx,
+                      lms,
+                      c.width,
+                      c.height,
+                      result.activeFeedback.length > 0
+                    );
+                  } else {
+                    ctx.clearRect(0, 0, c.width, c.height);
+                  }
+                }
+
+                fpsCounterRef.current.frames += 1;
+                if (nowPerf - fpsCounterRef.current.lastMark >= 1000) {
+                  setFps(
+                    Math.round(
+                      (fpsCounterRef.current.frames * 1000) /
+                        (nowPerf - fpsCounterRef.current.lastMark)
+                    )
+                  );
+                  fpsCounterRef.current = { frames: 0, lastMark: nowPerf };
+                }
+              } catch {
+                // Skip transient frame inference error cleanly
               }
-            } catch {
-              // Skip transient frame inference error cleanly
             }
           }
-        }
+
+          rafRef.current = requestAnimationFrame(loop);
+        };
 
         rafRef.current = requestAnimationFrame(loop);
       };
 
-      rafRef.current = requestAnimationFrame(loop);
+      // 5-second preparation countdown for webcam so user can step 2m back before counting/calibration
+      if (inputMode === 'webcam') {
+        let remaining = 5;
+        setCountdownSec(remaining);
+        if (voiceEnabledRef.current) {
+          playTone(520, 90, 0.07);
+          speakVi('Chuẩn bị vào vị trí trong 5 giây');
+        }
+        countdownIntervalRef.current = window.setInterval(() => {
+          if (!runningRef.current) {
+            if (countdownIntervalRef.current !== null) {
+              window.clearInterval(countdownIntervalRef.current);
+              countdownIntervalRef.current = null;
+            }
+            return;
+          }
+          remaining -= 1;
+          if (remaining > 0) {
+            setCountdownSec(remaining);
+            if (voiceEnabledRef.current) {
+              playTone(520, 80, 0.07);
+            }
+          } else {
+            if (countdownIntervalRef.current !== null) {
+              window.clearInterval(countdownIntervalRef.current);
+              countdownIntervalRef.current = null;
+            }
+            setCountdownSec(null);
+            beginPoseTracking();
+          }
+        }, 1000);
+      } else {
+        setCountdownSec(null);
+        beginPoseTracking();
+      }
     } catch (err) {
       stopMediaAndLoop();
       const msg =
@@ -697,6 +829,14 @@ export function ExerciseMonitoringPage() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <SecondaryButton
                     size="sm"
+                    variant={voiceEnabled ? 'blue' : 'default'}
+                    icon={voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                    onClick={() => setVoiceEnabled((v) => !v)}
+                  >
+                    {voiceEnabled ? 'Giọng nói: Bật' : 'Giọng nói: Tắt'}
+                  </SecondaryButton>
+                  <SecondaryButton
+                    size="sm"
                     variant={inputMode === 'webcam' ? 'blue' : 'default'}
                     icon={<Camera size={14} />}
                     disabled={isRunning}
@@ -722,8 +862,22 @@ export function ExerciseMonitoringPage() {
                 </div>
               </section>
 
-              {!allChecklistConfirmed && !isRunning && (
-                <WarningCard level="warning" title="Chưa xác nhận danh mục an toàn trước tập">
+              {!canProceedMedical && safetyCheck && (
+                <WarningCard level="critical" title="Tạm dừng tập luyện vì chỉ số đường huyết không an toàn">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {safetyCheck.profile_alerts
+                      .filter((a) => a.level === 'critical')
+                      .map((a) => (
+                        <div key={a.code}>
+                          <strong>{a.title}:</strong> {a.detail}
+                        </div>
+                      ))}
+                  </div>
+                </WarningCard>
+              )}
+
+              {canProceedMedical && !allChecklistConfirmed && !isRunning && (
+                <WarningCard level="warning" title="Bắt buộc xác nhận an toàn trước khi bắt đầu tập">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <span>
                       Hãy bảo đảm bạn không chóng mặt, không đau ngực và không bị hạ đường huyết trước khi vận động.
@@ -805,7 +959,7 @@ export function ExerciseMonitoringPage() {
               )}
 
               {/* Main Studio Split: Video + Canvas (left) & Real-time Telemetry (right) */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 2fr) minmax(280px, 1fr)', gap: 16 }}>
+              <div className="dc-split-main">
                 {/* Video + Skeleton Overlay Container */}
                 <section className="dc-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div
@@ -874,6 +1028,34 @@ export function ExerciseMonitoringPage() {
                       </div>
                     )}
 
+                    {isRunning && countdownSec !== null && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          background: 'rgba(15, 23, 42, 0.62)',
+                          color: '#FFFFFF',
+                          textAlign: 'center',
+                          padding: 20,
+                        }}
+                      >
+                        <div style={{ fontSize: 16, fontWeight: 600, color: '#A7F3D0' }}>
+                          Hãy lùi ra cách camera 2–2,5m để thấy trọn toàn thân
+                        </div>
+                        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1 }}>
+                          {countdownSec}
+                        </div>
+                        <div style={{ fontSize: 14, color: '#E2E8F0' }}>
+                          Đếm nhịp và nhận diện tư thế sẽ tự động bắt đầu ngay sau khi đếm ngược...
+                        </div>
+                      </div>
+                    )}
+
                     {/* Top-left live status pill */}
                     {isRunning && (
                       <div
@@ -922,13 +1104,17 @@ export function ExerciseMonitoringPage() {
                       <PrimaryButton
                         icon={<Play size={16} />}
                         onClick={() => void startSession()}
-                        disabled={modelLoading || !selectedEx}
+                        disabled={modelLoading || !selectedEx || !canProceedMedical || !allChecklistConfirmed}
                       >
                         {modelLoading
                           ? 'Đang chuẩn bị phòng tập...'
-                          : inputMode === 'webcam'
-                            ? 'Bắt đầu với Camera'
-                            : 'Bắt đầu phân tích Video'}
+                          : !canProceedMedical
+                            ? 'Đang tạm khóa do đường huyết'
+                            : !allChecklistConfirmed
+                              ? 'Hãy xác nhận an toàn trước tập'
+                              : inputMode === 'webcam'
+                                ? 'Bắt đầu với Camera (Đếm ngược 5s)'
+                                : 'Bắt đầu phân tích Video'}
                       </PrimaryButton>
                     ) : (
                       <>

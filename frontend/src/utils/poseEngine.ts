@@ -79,15 +79,17 @@ export const SKELETON_CONNECTIONS: Array<[number, number]> = [
 
 /**
  * Compute interior angle (degrees, 0..180) at vertex B formed by segments BA and BC.
+ * Scales X coordinates by aspectRatio (width / height) to eliminate 16:9 widescreen angular distortion.
  */
 export function calculateJointAngle(
   a: PoseLandmark,
   b: PoseLandmark,
-  c: PoseLandmark
+  c: PoseLandmark,
+  aspectRatio = 1.0
 ): number {
-  const ux = a.x - b.x;
+  const ux = (a.x - b.x) * aspectRatio;
   const uy = a.y - b.y;
-  const vx = c.x - b.x;
+  const vx = (c.x - b.x) * aspectRatio;
   const vy = c.y - b.y;
   const magU = Math.hypot(ux, uy);
   const magV = Math.hypot(vx, vy);
@@ -97,13 +99,15 @@ export function calculateJointAngle(
 }
 
 /**
- * Compute trunk lean angle relative to vertical axis (0 = perfectly upright).
+ * Compute trunk lean angle relative to vertical axis (0 = perfectly upright),
+ * compensating for frame aspect ratio (width / height).
  */
 export function calculateTrunkLeanDeg(
   shoulder: PoseLandmark,
-  hip: PoseLandmark
+  hip: PoseLandmark,
+  aspectRatio = 1.0
 ): number {
-  const dx = Math.abs(shoulder.x - hip.x);
+  const dx = Math.abs(shoulder.x - hip.x) * aspectRatio;
   const dy = Math.abs(hip.y - shoulder.y);
   if (dy < 1e-6) return 90;
   return (Math.atan2(dx, dy) * 180) / Math.PI;
@@ -114,8 +118,8 @@ function getVis(lm?: PoseLandmark): number {
   return typeof lm.visibility === 'number' ? lm.visibility : 1.0;
 }
 
-function dist2D(a: PoseLandmark, b: PoseLandmark): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+function dist2D(a: PoseLandmark, b: PoseLandmark, aspectRatio = 1.0): number {
+  return Math.hypot((a.x - b.x) * aspectRatio, a.y - b.y);
 }
 
 class RollingSmoother {
@@ -260,8 +264,14 @@ export class ExercisePoseAnalyzer {
     return 100;
   }
 
-  processFrame(landmarks: PoseLandmark[] | null, elapsedSec: number): PoseFrameResult {
+  processFrame(
+    landmarks: PoseLandmark[] | null,
+    elapsedSec: number,
+    frameWidth = 1,
+    frameHeight = 1
+  ): PoseFrameResult {
     this.totalFrames += 1;
+    const aspectRatio = frameWidth > 0 && frameHeight > 0 ? frameWidth / frameHeight : 1.0;
 
     if (!landmarks || landmarks.length < 33) {
       this.lowVisFrames += 1;
@@ -287,13 +297,13 @@ export class ExercisePoseAnalyzer {
 
     switch (this.exerciseCode) {
       case 'mini_squat':
-        return this.analyzeMiniSquat(landmarks, elapsedSec);
+        return this.analyzeMiniSquat(landmarks, elapsedSec, aspectRatio);
       case 'calf_raise':
-        return this.analyzeCalfRaise(landmarks, elapsedSec);
+        return this.analyzeCalfRaise(landmarks, elapsedSec, aspectRatio);
       case 'arm_raise':
-        return this.analyzeArmRaise(landmarks, elapsedSec);
+        return this.analyzeArmRaise(landmarks, elapsedSec, aspectRatio);
       case 'marching_in_place':
-        return this.analyzeMarching(landmarks, elapsedSec);
+        return this.analyzeMarching(landmarks, elapsedSec, aspectRatio);
     }
   }
 
@@ -314,7 +324,11 @@ export class ExercisePoseAnalyzer {
     };
   }
 
-  private analyzeMiniSquat(landmarks: PoseLandmark[], elapsedSec: number): PoseFrameResult {
+  private analyzeMiniSquat(
+    landmarks: PoseLandmark[],
+    elapsedSec: number,
+    aspectRatio: number
+  ): PoseFrameResult {
     const { side, minVis } = this.pickBestSide(
       landmarks,
       [LM.LEFT_SHOULDER, LM.LEFT_HIP, LM.LEFT_KNEE, LM.LEFT_ANKLE],
@@ -333,8 +347,8 @@ export class ExercisePoseAnalyzer {
     const knee = landmarks[side === 'left' ? LM.LEFT_KNEE : LM.RIGHT_KNEE];
     const ankle = landmarks[side === 'left' ? LM.LEFT_ANKLE : LM.RIGHT_ANKLE];
 
-    const kneeAngle = this.primarySmoother.push(calculateJointAngle(hip, knee, ankle));
-    const trunkLean = this.secondarySmoother.push(calculateTrunkLeanDeg(shoulder, hip));
+    const kneeAngle = this.primarySmoother.push(calculateJointAngle(hip, knee, ankle, aspectRatio));
+    const trunkLean = this.secondarySmoother.push(calculateTrunkLeanDeg(shoulder, hip, aspectRatio));
     this.validFrames += 1;
 
     const activeFeedback: PoseFrameResult['activeFeedback'] = [];
@@ -398,7 +412,11 @@ export class ExercisePoseAnalyzer {
     };
   }
 
-  private analyzeCalfRaise(landmarks: PoseLandmark[], elapsedSec: number): PoseFrameResult {
+  private analyzeCalfRaise(
+    landmarks: PoseLandmark[],
+    elapsedSec: number,
+    aspectRatio: number
+  ): PoseFrameResult {
     const { side, minVis } = this.pickBestSide(
       landmarks,
       [LM.LEFT_HIP, LM.LEFT_KNEE, LM.LEFT_ANKLE, LM.LEFT_FOOT_INDEX],
@@ -417,15 +435,17 @@ export class ExercisePoseAnalyzer {
     const ankle = landmarks[side === 'left' ? LM.LEFT_ANKLE : LM.RIGHT_ANKLE];
     const heel = landmarks[side === 'left' ? LM.LEFT_HEEL : LM.RIGHT_HEEL];
 
-    const kneeAngle = this.secondarySmoother.push(calculateJointAngle(hip, knee, ankle));
-    const shinLen = Math.max(0.08, dist2D(knee, ankle));
+    const kneeAngle = this.secondarySmoother.push(calculateJointAngle(hip, knee, ankle, aspectRatio));
+    const shinLen = Math.max(0.08, dist2D(knee, ankle, aspectRatio));
     const heelY = getVis(heel) >= 0.45 ? heel.y : ankle.y;
 
-    // Auto-calibrate standing floor reference using highest y (lowest screen point) over early frames
-    if (this.calfBaselineSamples.length < 12) {
+    // Auto-calibrate standing floor reference only on stable upright frames (kneeAngle >= 158)
+    if (this.calfBaselineSamples.length < 15 && kneeAngle >= 158) {
       this.calfBaselineSamples.push(heelY);
       this.calfBaselineY = Math.max(...this.calfBaselineSamples);
-    } else if (this.calfBaselineY !== null && heelY > this.calfBaselineY) {
+    } else if (this.calfBaselineY === null) {
+      this.calfBaselineY = heelY;
+    } else if (heelY > this.calfBaselineY) {
       // Gently adapt floor reference downward if camera shifts slightly
       this.calfBaselineY = this.calfBaselineY * 0.85 + heelY * 0.15;
     }
@@ -480,7 +500,11 @@ export class ExercisePoseAnalyzer {
     };
   }
 
-  private analyzeArmRaise(landmarks: PoseLandmark[], elapsedSec: number): PoseFrameResult {
+  private analyzeArmRaise(
+    landmarks: PoseLandmark[],
+    elapsedSec: number,
+    aspectRatio: number
+  ): PoseFrameResult {
     const reqIndices = [
       LM.LEFT_SHOULDER,
       LM.RIGHT_SHOULDER,
@@ -502,14 +526,16 @@ export class ExercisePoseAnalyzer {
       calculateJointAngle(
         landmarks[LM.LEFT_HIP],
         landmarks[LM.LEFT_SHOULDER],
-        landmarks[LM.LEFT_ELBOW]
+        landmarks[LM.LEFT_ELBOW],
+        aspectRatio
       )
     );
     const rightShoulderAngle = this.rightSmoother.push(
       calculateJointAngle(
         landmarks[LM.RIGHT_HIP],
         landmarks[LM.RIGHT_SHOULDER],
-        landmarks[LM.RIGHT_ELBOW]
+        landmarks[LM.RIGHT_ELBOW],
+        aspectRatio
       )
     );
     const avgShoulderAngle = (leftShoulderAngle + rightShoulderAngle) / 2;
@@ -517,12 +543,14 @@ export class ExercisePoseAnalyzer {
     const leftElbow = calculateJointAngle(
       landmarks[LM.LEFT_SHOULDER],
       landmarks[LM.LEFT_ELBOW],
-      landmarks[LM.LEFT_WRIST]
+      landmarks[LM.LEFT_WRIST],
+      aspectRatio
     );
     const rightElbow = calculateJointAngle(
       landmarks[LM.RIGHT_SHOULDER],
       landmarks[LM.RIGHT_ELBOW],
-      landmarks[LM.RIGHT_WRIST]
+      landmarks[LM.RIGHT_WRIST],
+      aspectRatio
     );
     const minElbowAngle = Math.min(leftElbow, rightElbow);
     this.validFrames += 1;
@@ -582,7 +610,11 @@ export class ExercisePoseAnalyzer {
     };
   }
 
-  private analyzeMarching(landmarks: PoseLandmark[], elapsedSec: number): PoseFrameResult {
+  private analyzeMarching(
+    landmarks: PoseLandmark[],
+    elapsedSec: number,
+    aspectRatio: number
+  ): PoseFrameResult {
     const reqIndices = [
       LM.LEFT_SHOULDER,
       LM.RIGHT_SHOULDER,
@@ -604,14 +636,16 @@ export class ExercisePoseAnalyzer {
       calculateJointAngle(
         landmarks[LM.LEFT_SHOULDER],
         landmarks[LM.LEFT_HIP],
-        landmarks[LM.LEFT_KNEE]
+        landmarks[LM.LEFT_KNEE],
+        aspectRatio
       )
     );
     const rightHipAngle = this.rightSmoother.push(
       calculateJointAngle(
         landmarks[LM.RIGHT_SHOULDER],
         landmarks[LM.RIGHT_HIP],
-        landmarks[LM.RIGHT_KNEE]
+        landmarks[LM.RIGHT_KNEE],
+        aspectRatio
       )
     );
     const minHipAngle = Math.min(leftHipAngle, rightHipAngle);
@@ -624,7 +658,9 @@ export class ExercisePoseAnalyzer {
       x: (landmarks[LM.LEFT_HIP].x + landmarks[LM.RIGHT_HIP].x) / 2,
       y: (landmarks[LM.LEFT_HIP].y + landmarks[LM.RIGHT_HIP].y) / 2,
     };
-    const trunkLean = this.secondarySmoother.push(calculateTrunkLeanDeg(midShoulder, midHip));
+    const trunkLean = this.secondarySmoother.push(
+      calculateTrunkLeanDeg(midShoulder, midHip, aspectRatio)
+    );
     this.validFrames += 1;
 
     const activeFeedback: PoseFrameResult['activeFeedback'] = [];

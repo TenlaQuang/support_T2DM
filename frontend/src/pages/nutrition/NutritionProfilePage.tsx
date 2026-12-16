@@ -21,6 +21,8 @@ const COMORBIDITY_OPTIONS = [
   { id: 'hypertension', label: 'Tăng huyết áp' },
   { id: 'ckd', label: 'Bệnh thận mạn (CKD)' },
   { id: 'dyslipidemia', label: 'Rối loạn mỡ máu' },
+  { id: 'retinopathy', label: 'Bệnh võng mạc đái tháo đường' },
+  { id: 'neuropathy', label: 'Biến chứng thần kinh ngoại biên / tê bì chân' },
 ];
 
 const STANDARD_ALLERGENS = [
@@ -36,6 +38,10 @@ const STANDARD_ALLERGENS = [
   { code: 'sesame', label: 'Mè (vừng)' },
 ];
 
+const ALLERGEN_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  STANDARD_ALLERGENS.map((item) => [item.code, item.label])
+);
+
 const DIET_OPTIONS = [
   { value: 'normal', label: 'Bình thường (Cân bằng ĐTĐ)' },
   { value: 'vegetarian', label: 'Ăn chay (Có trứng/sữa)' },
@@ -49,6 +55,8 @@ function normalizeComorbidityId(raw: string): string {
   if (lower.includes('ckd') || lower.includes('bệnh thận')) return 'ckd';
   if (lower.includes('hypertension') || lower.includes('tăng huyết áp')) return 'hypertension';
   if (lower.includes('dyslipidemia') || lower.includes('mỡ máu')) return 'dyslipidemia';
+  if (lower.includes('retinopathy') || lower.includes('võng mạc')) return 'retinopathy';
+  if (lower.includes('neuropathy') || lower.includes('thần kinh ngoại biên')) return 'neuropathy';
   if (lower.includes('diabetes') || lower.includes('đái tháo đường')) return 'type2_diabetes';
   return lower;
 }
@@ -351,7 +359,7 @@ export function NutritionProfilePage() {
           <section className="dc-card">
             <h2 style={{ fontSize: 17, marginBottom: 8 }}>E. Bệnh lý & Bệnh đồng mắc</h2>
             <p style={{ fontSize: 13.5, color: 'var(--dc-text-secondary)', marginBottom: 14 }}>
-              Hệ thống dựa trên bệnh đồng mắc để cảnh báo kiểm soát natri (tăng huyết áp) hoặc tạm dừng tạo thực đơn tự động (bệnh thận mạn CKD).
+              Hệ thống dựa trên bệnh đồng mắc để kiểm soát natri (tăng huyết áp), tạm dừng tạo thực đơn tự động (bệnh thận mạn CKD) và cảnh báo an toàn bài tập (võng mạc, thần kinh ngoại biên).
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               {COMORBIDITY_OPTIONS.map((c) => {
@@ -440,7 +448,7 @@ export function NutritionProfilePage() {
                 ) : (
                   allergies.map((a) => (
                     <StatusBadge key={a} tone="danger">
-                      <span>{a}</span>
+                      <span>{ALLERGEN_LABEL_MAP[a.toLowerCase()] ?? a}</span>
                       <button
                         type="button"
                         onClick={() => setAllergies((prev) => prev.filter((x) => x !== a))}

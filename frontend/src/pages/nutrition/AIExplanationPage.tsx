@@ -8,6 +8,7 @@ import { StatCard, WarningCard } from '../../components/ui/Cards';
 import { EmptyState, LoadingSkeleton } from '../../components/ui/Feedback';
 import { PageHeader } from '../../components/ui/NavigationUI';
 import { StatusBadge } from '../../components/ui/Badges';
+import { MarkdownText } from '../../components/ui/MarkdownText';
 import {
   healthProfileApi,
   nutritionBackendApi,
@@ -220,7 +221,7 @@ export function AIExplanationPage() {
               <section className="dc-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <h2 style={{ fontSize: 17 }}>B. Tóm tắt & Lý do lựa chọn thực đơn</h2>
                 <WarningCard level="info" title="Kết luận tổng hợp">
-                  {explanation.summary}
+                  <MarkdownText content={explanation.summary} />
                 </WarningCard>
 
                 <div className="dc-grid-3">
@@ -232,7 +233,9 @@ export function AIExplanationPage() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <h3 style={{ fontSize: 15 }}>{item.title}</h3>
-                        <StatusBadge tone="neutral">{item.source_type}</StatusBadge>
+                        <StatusBadge tone="neutral">
+                          {SOURCE_LABELS[item.source_type] ?? 'Phân tích lâm sàng'}
+                        </StatusBadge>
                       </div>
                       <p style={{ fontSize: 13.5, color: 'var(--dc-text-secondary)', margin: 0 }}>
                         {item.content}

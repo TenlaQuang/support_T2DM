@@ -37,10 +37,11 @@ Mở Terminal 1 tại thư mục gốc `D:\NCKH-2026-2027`:
 cd backend
 ..\.venv\Scripts\alembic.exe upgrade head
 
-# 3. Khởi động FastAPI server tại http://127.0.0.1:8000
-..\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+# 3. Khởi động FastAPI server tại http://127.0.0.1:8001 (hoặc chạy nhanh .\dev.bat tại thư mục gốc)
+..\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8001
 ```
-- Tài liệu API tự động (Swagger UI): `http://127.0.0.1:8000/docs`
+- Tài liệu API tự động (Swagger UI): `http://127.0.0.1:8001/docs`
+- Khởi chạy nhanh cả Backend (8001) + Frontend (5173) bằng 1 lệnh tại thư mục gốc: `.\dev.bat`
 
 ### Bước 3: Chạy Frontend (React + Vite)
 Mở Terminal 2 tại thư mục gốc `D:\NCKH-2026-2027`:
