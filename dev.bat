@@ -1,5 +1,5 @@
 @echo off & "%~dp0.venv\Scripts\python.exe" -x "%~f0" %* & exit /b
-"""
+r"""
 One-command local launcher for Diabetes AI Self-Management Platform.
 Usage (in PowerShell or CMD):  .\dev.bat
 Press Ctrl+C once to cleanly stop both Backend (8001) and Frontend (5173).
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BACKEND_DIR = ROOT / "backend"
 FRONTEND_DIR = ROOT / "frontend"
-UVICORN_EXE = ROOT / ".venv" / "Scripts" / "uvicorn.exe"
+PYTHON_EXE = ROOT / ".venv" / "Scripts" / "python.exe"
 
 BACKEND_URL = "http://127.0.0.1:8001/api/v1/health"
 FRONTEND_URL = "http://localhost:5173"
@@ -85,11 +85,11 @@ def wait_and_open_browser(stop_event: threading.Event) -> None:
 
 def main() -> int:
     if "--check" in sys.argv:
-        print(f"OK: ROOT={ROOT} | UVICORN={UVICORN_EXE.exists()} | FE={FRONTEND_DIR.exists()}")
+        print(f"OK: ROOT={ROOT} | PYTHON={PYTHON_EXE.exists()} | FE={FRONTEND_DIR.exists()}")
         return 0
 
-    if not UVICORN_EXE.exists():
-        print(f"[ERR] Khong tim thay {UVICORN_EXE}")
+    if not PYTHON_EXE.exists():
+        print(f"[ERR] Khong tim thay {PYTHON_EXE}")
         return 1
 
     print("============================================================")
@@ -107,7 +107,9 @@ def main() -> int:
     try:
         be_proc = subprocess.Popen(
             [
-                str(UVICORN_EXE),
+                str(PYTHON_EXE),
+                "-m",
+                "uvicorn",
                 "app.main:app",
                 "--host",
                 "127.0.0.1",

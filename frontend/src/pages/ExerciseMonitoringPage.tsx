@@ -522,11 +522,14 @@ export function ExerciseMonitoringPage() {
         beginPoseTracking();
       }
     } catch (err) {
+      console.error('[ExerciseStudio] Failed to start session:', err);
       stopMediaAndLoop();
       const msg =
         err instanceof Error
           ? err.message
-          : 'Không thể mở camera hoặc khởi động nhận diện tư thế. Vui lòng kiểm tra quyền truy cập.';
+          : typeof err === 'string' && err.trim()
+            ? err
+            : 'Không thể mở camera hoặc khởi động nhận diện tư thế. Vui lòng kiểm tra quyền truy cập hoặc mở Console (F12) để xem chi tiết.';
       setStudioError(msg);
     } finally {
       setModelLoading(false);
