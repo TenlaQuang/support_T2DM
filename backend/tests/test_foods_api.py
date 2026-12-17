@@ -6,10 +6,36 @@ from app.main import app
 client = TestClient(app)
 
 
+def _auth_headers(prefix: str = "foodtester"):
+    email = f"{prefix}_{uuid.uuid4().hex[:8]}@example.com"
+    password = "StrongPassword123!"
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": password,
+            "full_name": "Food Tester",
+            "consent_accepted": True,
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    uid = reg.json()["id"]
+    login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200, login.text
+    return uid, {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
 def test_seed_sample_foods_and_list():
-    # 1. Trigger seed
-    seed_res = client.post("/api/v1/foods/seed-sample")
-    assert seed_res.status_code == 200
+    # Unauthenticated mutation must be rejected with 401
+    assert client.post("/api/v1/foods/seed-sample").status_code == 401
+
+    uid, headers = _auth_headers("seed")
+    try:
+        # 1. Trigger seed (authenticated)
+        seed_res = client.post("/api/v1/foods/seed-sample", headers=headers)
+        assert seed_res.status_code == 200
+    finally:
+        client.delete(f"/api/v1/users/{uid}", headers=headers)
 
     # 2. List foods
     list_res = client.get("/api/v1/foods?limit=50")
@@ -47,36 +73,48 @@ def test_food_crud_lifecycle():
         "source_name": "Test Lab",
     }
 
-    # 1. Create
-    create_res = client.post("/api/v1/foods", json=food_payload)
-    assert create_res.status_code == 201, create_res.text
-    food_data = create_res.json()
-    food_id = food_data["id"]
-    assert food_data["name"] == "Thực phẩm kiểm thử độc lập"
+    # Unauthenticated create must fail with 401
+    assert client.post("/api/v1/foods", json=food_payload).status_code == 401
 
+    uid, headers = _auth_headers("crud")
     try:
-        # 2. Get by ID
-        get_res = client.get(f"/api/v1/foods/{food_id}")
-        assert get_res.status_code == 200
-        assert get_res.json()["id"] == food_id
+        # 1. Create
+        create_res = client.post("/api/v1/foods", json=food_payload, headers=headers)
+        assert create_res.status_code == 201, create_res.text
+        food_data = create_res.json()
+        food_id = food_data["id"]
+        assert food_data["name"] == "Thực phẩm kiểm thử độc lập"
 
-        # 3. Update
-        update_res = client.put(
-            f"/api/v1/foods/{food_id}",
-            json={"energy_kcal": 30.0, "fiber_g": 3.0},
-        )
-        assert update_res.status_code == 200
-        assert update_res.json()["energy_kcal"] == 30.0
-        assert update_res.json()["fiber_g"] == 3.0
+        try:
+            # 2. Get by ID
+            get_res = client.get(f"/api/v1/foods/{food_id}")
+            assert get_res.status_code == 200
+            assert get_res.json()["id"] == food_id
 
+            # Unauthenticated update/delete must fail with 401
+            assert client.put(f"/api/v1/foods/{food_id}", json={"energy_kcal": 30.0}).status_code == 401
+            assert client.delete(f"/api/v1/foods/{food_id}").status_code == 401
+
+            # 3. Update
+            update_res = client.put(
+                f"/api/v1/foods/{food_id}",
+                json={"energy_kcal": 30.0, "fiber_g": 3.0},
+                headers=headers,
+            )
+            assert update_res.status_code == 200
+            assert update_res.json()["energy_kcal"] == 30.0
+            assert update_res.json()["fiber_g"] == 3.0
+
+        finally:
+            # 4. Delete
+            del_res = client.delete(f"/api/v1/foods/{food_id}", headers=headers)
+            assert del_res.status_code == 200
+
+        # 5. Verify deleted
+        verify_res = client.get(f"/api/v1/foods/{food_id}")
+        assert verify_res.status_code == 404
     finally:
-        # 4. Delete
-        del_res = client.delete(f"/api/v1/foods/{food_id}")
-        assert del_res.status_code == 200
-
-    # 5. Verify deleted
-    verify_res = client.get(f"/api/v1/foods/{food_id}")
-    assert verify_res.status_code == 404
+        client.delete(f"/api/v1/users/{uid}", headers=headers)
 
 
 def test_food_validation_errors():
@@ -90,8 +128,12 @@ def test_food_validation_errors():
         "protein_g": 5.0,
         "fat_g": 1.0,
     }
-    res = client.post("/api/v1/foods", json=invalid_payload)
-    assert res.status_code == 422
+    uid, headers = _auth_headers("val")
+    try:
+        res = client.post("/api/v1/foods", json=invalid_payload, headers=headers)
+        assert res.status_code == 422
+    finally:
+        client.delete(f"/api/v1/users/{uid}", headers=headers)
 
 
 def test_food_micronutrients_sodium_and_saturated_fat():
@@ -108,38 +150,45 @@ def test_food_micronutrients_sodium_and_saturated_fat():
         "saturated_fat_g": 2.8,
         "is_test_data": True,
     }
-    res = client.post("/api/v1/foods", json=food_payload)
-    assert res.status_code == 201, res.text
-    data = res.json()
-    food_id = data["id"]
-    assert data["sodium_mg"] == 320.5
-    assert data["saturated_fat_g"] == 2.8
-
+    uid, headers = _auth_headers("micro")
     try:
-        # Update micronutrients
-        upd_res = client.put(
-            f"/api/v1/foods/{food_id}",
-            json={"sodium_mg": 450.0, "saturated_fat_g": 3.5},
-        )
-        assert upd_res.status_code == 200
-        assert upd_res.json()["sodium_mg"] == 450.0
-        assert upd_res.json()["saturated_fat_g"] == 3.5
+        res = client.post("/api/v1/foods", json=food_payload, headers=headers)
+        assert res.status_code == 201, res.text
+        data = res.json()
+        food_id = data["id"]
+        assert data["sodium_mg"] == 320.5
+        assert data["saturated_fat_g"] == 2.8
 
-        # Negative sodium_mg should be rejected with 422
-        neg_sodium = client.post(
-            "/api/v1/foods",
-            json={**food_payload, "name": "Bad Sodium", "sodium_mg": -10.0},
-        )
-        assert neg_sodium.status_code == 422
+        try:
+            # Update micronutrients
+            upd_res = client.put(
+                f"/api/v1/foods/{food_id}",
+                json={"sodium_mg": 450.0, "saturated_fat_g": 3.5},
+                headers=headers,
+            )
+            assert upd_res.status_code == 200
+            assert upd_res.json()["sodium_mg"] == 450.0
+            assert upd_res.json()["saturated_fat_g"] == 3.5
 
-        # Negative saturated_fat_g should be rejected with 422
-        neg_sat = client.post(
-            "/api/v1/foods",
-            json={**food_payload, "name": "Bad Sat Fat", "saturated_fat_g": -1.5},
-        )
-        assert neg_sat.status_code == 422
+            # Negative sodium_mg should be rejected with 422
+            neg_sodium = client.post(
+                "/api/v1/foods",
+                json={**food_payload, "name": "Bad Sodium", "sodium_mg": -10.0},
+                headers=headers,
+            )
+            assert neg_sodium.status_code == 422
+
+            # Negative saturated_fat_g should be rejected with 422
+            neg_sat = client.post(
+                "/api/v1/foods",
+                json={**food_payload, "name": "Bad Sat Fat", "saturated_fat_g": -1.5},
+                headers=headers,
+            )
+            assert neg_sat.status_code == 422
+        finally:
+            client.delete(f"/api/v1/foods/{food_id}", headers=headers)
     finally:
-        client.delete(f"/api/v1/foods/{food_id}")
+        client.delete(f"/api/v1/users/{uid}", headers=headers)
 
 
 def test_seed_vn_foods_idempotent_and_metadata_response():

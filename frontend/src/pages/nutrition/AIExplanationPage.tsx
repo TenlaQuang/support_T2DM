@@ -8,6 +8,7 @@ import { StatCard, WarningCard } from '../../components/ui/Cards';
 import { EmptyState, LoadingSkeleton } from '../../components/ui/Feedback';
 import { PageHeader } from '../../components/ui/NavigationUI';
 import { StatusBadge } from '../../components/ui/Badges';
+import { MarkdownText } from '../../components/ui/MarkdownText';
 import {
   healthProfileApi,
   nutritionBackendApi,
@@ -27,8 +28,8 @@ const MEAL_LABELS: Record<MealType, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
-  nutrition_engine: 'Nutrition Engine',
-  rag_gemini: 'RAG + Gemini',
+  nutrition_engine: 'Tính toán dinh dưỡng',
+  rag_gemini: 'Trợ lý giải thích y khoa',
 };
 
 function todayStr(): string {
@@ -131,8 +132,8 @@ export function AIExplanationPage() {
       ]}
     >
       <PageHeader
-        title="Giải thích đề xuất dinh dưỡng (Engine & Citations)"
-        subtitle="Minh bạch hóa số liệu từ Nutrition Engine và tài liệu tham khảo y khoa xác thực từ máy chủ"
+        title="Giải thích thực đơn & Cơ sở y khoa"
+        subtitle="Giải thích lý do lựa chọn từng món ăn kèm tài liệu y khoa tham khảo"
         actions={
           <SecondaryButton onClick={() => navigate('/nutrition/daily')}>
             Quay lại thực đơn
@@ -181,15 +182,14 @@ export function AIExplanationPage() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {explanation && (
                     <StatusBadge tone="info">
-                      Nguồn sinh: {SOURCE_LABELS[explanation.generated_by] ?? explanation.generated_by}
-                      {explanation.model_name ? ` (${explanation.model_name})` : ''}
+                      {SOURCE_LABELS[explanation.generated_by] ?? 'Giải thích dinh dưỡng'}
                     </StatusBadge>
                   )}
                 </div>
               </div>
               <div className="dc-grid-3">
                 <StatCard
-                  label="Năng lượng bữa ăn (Engine)"
+                  label="Năng lượng bữa ăn"
                   value={`${Math.round(selectedMeal.total_energy_kcal)} kcal`}
                   subtitle={`Mục tiêu cả ngày: ${targetKcal ?? 'Chưa đủ hồ sơ'} kcal`}
                 />
@@ -221,7 +221,7 @@ export function AIExplanationPage() {
               <section className="dc-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <h2 style={{ fontSize: 17 }}>B. Tóm tắt & Lý do lựa chọn thực đơn</h2>
                 <WarningCard level="info" title="Kết luận tổng hợp">
-                  {explanation.summary}
+                  <MarkdownText content={explanation.summary} />
                 </WarningCard>
 
                 <div className="dc-grid-3">
@@ -233,7 +233,9 @@ export function AIExplanationPage() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                         <h3 style={{ fontSize: 15 }}>{item.title}</h3>
-                        <StatusBadge tone="neutral">{item.source_type}</StatusBadge>
+                        <StatusBadge tone="neutral">
+                          {SOURCE_LABELS[item.source_type] ?? 'Phân tích lâm sàng'}
+                        </StatusBadge>
                       </div>
                       <p style={{ fontSize: 13.5, color: 'var(--dc-text-secondary)', margin: 0 }}>
                         {item.content}
@@ -247,7 +249,7 @@ export function AIExplanationPage() {
               <section className="dc-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <FileCheck2 size={18} color="var(--dc-primary)" />
-                  <h2 style={{ fontSize: 17 }}>C. Nguồn tài liệu tham khảo y khoa (Từ Backend)</h2>
+                  <h2 style={{ fontSize: 17 }}>C. Tài liệu y khoa tham khảo</h2>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

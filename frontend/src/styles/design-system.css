@@ -758,3 +758,62 @@ button, input, select, textarea {
     padding: 16px;
   }
 }
+
+
+/* ==========================================================================
+   ACCESSIBILITY: LARGE TEXT MODE (SENIOR-FRIENDLY T2DM PATIENTS) & PRINT PDF
+   ========================================================================== */
+html.dc-large-text {
+  font-size: 116%;
+}
+
+html.dc-large-text body {
+  font-size: 16.5px;
+  line-height: 1.65;
+}
+
+html.dc-large-text .dc-input,
+html.dc-large-text .dc-select,
+html.dc-large-text .dc-btn {
+  font-size: 16px;
+  min-height: 44px;
+}
+
+html.dc-large-text .dc-nav-item,
+html.dc-large-text .dc-subnav-link {
+  font-size: 15.5px;
+}
+
+.dc-print-only {
+  display: none;
+}
+
+@media print {
+  .dc-sidebar,
+  .dc-header,
+  .dc-subnav,
+  .dc-no-print,
+  .dc-drawer-backdrop {
+    display: none !important;
+  }
+
+  .dc-main-wrapper {
+    margin-left: 0 !important;
+    padding: 0 !important;
+  }
+
+  .dc-main-content {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .dc-card {
+    box-shadow: none !important;
+    border: 1px solid #CBD5E1 !important;
+    break-inside: avoid;
+  }
+
+  .dc-print-only {
+    display: block !important;
+  }
+}

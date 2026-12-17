@@ -36,9 +36,17 @@ export class ApiError extends Error {
 }
 
 const TOKEN_STORAGE_KEY = 'access_token';
+export const AUTH_EXPIRED_EVENT = 'dc-auth-expired';
 const BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8001/api/v1'
 ).replace(/\/+$/, '');
+
+export function notifyAuthExpired(): void {
+  clearStoredToken();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+  }
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -130,6 +138,9 @@ async function request<T>(
   const data = isJson ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
+    if (response.status === 401 && !endpoint.includes('/auth/login')) {
+      notifyAuthExpired();
+    }
     const message = translateHttpError(response.status, endpoint, data?.detail);
     throw new ApiError(message, response.status, data?.detail);
   }

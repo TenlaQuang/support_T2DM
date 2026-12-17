@@ -46,6 +46,12 @@ export interface GlucoseStats {
   min_value: number | null;
   max_value: number | null;
   unit: GlucoseUnitType;
+  fasting_avg?: number | null;
+  post_meal_avg?: number | null;
+  time_in_range_pct?: number | null;
+  estimated_hba1c?: number | null;
+  hypo_count?: number;
+  hyper_count?: number;
 }
 
 export interface GlucoseListParams {

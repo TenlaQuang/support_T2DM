@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -14,11 +14,14 @@ import {
   ShieldAlert,
   Sparkles,
   TrendingUp,
+  Type,
   UserCircle,
   Utensils,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { glucoseApi } from '../../services/glucoseApi';
+import { nutritionBackendApi } from '../../services/nutritionApi';
 import {
   Breadcrumb,
   NotificationDropdown,
@@ -46,18 +49,13 @@ const NUTRITION_SUBNAV = [
   { to: '/nutrition/explanation', label: 'Giải thích AI', end: false, icon: Bot },
 ];
 
-const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
+const LARGE_TEXT_KEY = 'dc_large_text_mode';
+
+const FALLBACK_NOTIFICATIONS: NotificationItem[] = [
   {
-    id: 'n1',
-    title: 'Kiểm tra hồ sơ dinh dưỡng',
-    message: 'Cập nhật chiều cao, cân nặng và dị ứng để tính năng lượng chính xác.',
-    time: 'Hôm nay',
-    to: '/nutrition/profile',
-  },
-  {
-    id: 'n2',
-    title: 'Nhắc ghi nhận nhật ký ăn uống',
-    message: 'Ghi nhận bữa ăn thực tế giúp theo dõi kế hoạch dinh dưỡng tốt hơn.',
+    id: 'n-default-diary',
+    title: 'Nhắc theo dõi hằng ngày',
+    message: 'Ghi nhận đường huyết, bữa ăn và vận động nhẹ giúp kiểm soát ĐTĐ Type 2 hiệu quả hơn.',
     time: 'Hôm nay',
     to: '/nutrition/diary',
   },
@@ -75,6 +73,79 @@ export function AppLayout({
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(FALLBACK_NOTIFICATIONS);
+  const [largeText, setLargeText] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(LARGE_TEXT_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dc-large-text', largeText);
+    try {
+      localStorage.setItem(LARGE_TEXT_KEY, String(largeText));
+    } catch {
+      // ignore storage failure
+    }
+  }, [largeText]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    Promise.allSettled([
+      nutritionBackendApi.getSafetyAlerts(),
+      glucoseApi.listByUser(user.id, { limit: 1 }),
+    ]).then(([safetyRes, glucoseRes]) => {
+      if (!active) return;
+      const items: NotificationItem[] = [];
+
+      if (glucoseRes.status === 'fulfilled' && glucoseRes.value.length > 0) {
+        const latest = glucoseRes.value[0];
+        const mmol =
+          latest.unit === 'mmol/L' ? latest.glucose_value : latest.glucose_value / 18.0182;
+        if (mmol < 3.9) {
+          items.push({
+            id: `gl-hypo-${latest.id}`,
+            title: 'Cảnh báo hạ đường huyết (< 3,9 mmol/L)',
+            message: `Chỉ số gần nhất ${latest.glucose_value} ${latest.unit}. Áp dụng quy tắc 15–15 và tạm ngưng tập luyện.`,
+            time: 'Khẩn cấp',
+            to: '/health-tracking',
+          });
+        } else if (mmol >= 13.9) {
+          items.push({
+            id: `gl-hyper-${latest.id}`,
+            title: 'Đường huyết gần nhất rất cao (>= 13,9 mmol/L)',
+            message: `Chỉ số gần nhất ${latest.glucose_value} ${latest.unit}. Kiểm tra lại và liên hệ bác sĩ nếu có triệu chứng bất thường.`,
+            time: 'Cảnh báo',
+            to: '/health-tracking',
+          });
+        }
+      }
+
+      if (safetyRes.status === 'fulfilled') {
+        for (const al of safetyRes.value.alerts.slice(0, 3)) {
+          items.push({
+            id: `safety-${al.code}`,
+            title: al.title,
+            message: al.message,
+            time: al.level === 'critical' ? 'Quan trọng' : 'Hồ sơ',
+            to:
+              al.code === 'MISSING_PROFILE_FIELDS'
+                ? '/nutrition/profile'
+                : '/nutrition/safety',
+          });
+        }
+      }
+
+      setNotifications(items.length > 0 ? items : FALLBACK_NOTIFICATIONS);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id, location.pathname]);
 
   const isNutritionSection = location.pathname.startsWith('/nutrition');
   const initials = (user?.full_name || 'U')
@@ -183,7 +254,30 @@ export function AppLayout({
           </div>
 
           <div className="dc-header-right">
-            <NotificationDropdown notifications={DEFAULT_NOTIFICATIONS} />
+            <button
+              type="button"
+              onClick={() => setLargeText((v) => !v)}
+              title={largeText ? 'Tắt chế độ chữ lớn' : 'Bật chế độ chữ lớn dễ đọc cho người lớn tuổi'}
+              aria-pressed={largeText}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '6px 10px',
+                borderRadius: 999,
+                border: `1px solid ${largeText ? 'var(--dc-primary)' : 'var(--dc-border)'}`,
+                background: largeText ? 'var(--dc-primary-soft)' : 'var(--dc-surface)',
+                color: largeText ? 'var(--dc-primary)' : 'var(--dc-text-secondary)',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Type size={14} />
+              <span>{largeText ? 'Chữ lớn: Bật' : 'Chữ lớn'}</span>
+            </button>
+
+            <NotificationDropdown notifications={notifications} />
 
             <div style={{ position: 'relative' }}>
               <button

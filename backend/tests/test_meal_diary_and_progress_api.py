@@ -60,6 +60,7 @@ def test_meal_log_partially_eaten_preserves_recommendation_and_null_nutrients():
                 "sodium_mg": None,
                 "is_test_data": True,
             },
+            headers=headers,
         )
         assert null_food_res.status_code == 201, null_food_res.text
         null_food_id = null_food_res.json()["id"]
@@ -120,9 +121,9 @@ def test_meal_log_partially_eaten_preserves_recommendation_and_null_nutrients():
         assert hist["total_energy_kcal"] == original_rec["total_energy_kcal"]
         assert hist["items"] == original_rec["items"]
     finally:
-        client.delete(f"/api/v1/users/{user_id}", headers=headers)
         if null_food_id:
-            client.delete(f"/api/v1/foods/{null_food_id}")
+            client.delete(f"/api/v1/foods/{null_food_id}", headers=headers)
+        client.delete(f"/api/v1/users/{user_id}", headers=headers)
 
 
 def test_meal_log_crud_ownership_and_recalculation():

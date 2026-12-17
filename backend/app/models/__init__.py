@@ -1,5 +1,6 @@
 from app.db.base import Base
 from app.models.allergen import Allergen, food_allergens
+from app.models.exercise import ExerciseFeedback, ExerciseSession, ExerciseType
 from app.models.food import Food
 from app.models.glucose_record import GlucoseRecord
 from app.models.health_profile import HealthProfile
@@ -28,4 +29,7 @@ __all__ = [
     "MealLog",
     "MealLogItem",
     "WeightRecord",
+    "ExerciseType",
+    "ExerciseSession",
+    "ExerciseFeedback",
 ]

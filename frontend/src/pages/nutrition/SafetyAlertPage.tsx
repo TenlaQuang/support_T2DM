@@ -120,7 +120,7 @@ export function SafetyAlertPage() {
     >
       <PageHeader
         title="Cảnh báo an toàn dinh dưỡng"
-        subtitle="Kiểm soát các điều kiện từ chối (Abstention), giới hạn bệnh lý và xung đột dị ứng từ Backend Safety Guard — Không thay thế chẩn đoán y khoa"
+        subtitle="Theo dõi các cảnh báo về hồ sơ, bệnh lý đi kèm và dị ứng thực phẩm — Không thay thế chẩn đoán y khoa"
       />
 
       {loading ? (

@@ -6,6 +6,9 @@ import {
   Droplets,
   Edit3,
   Plus,
+  Printer,
+  ShieldCheck,
+  Target,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
@@ -17,13 +20,17 @@ import { StatusBadge } from '../components/ui/Badges';
 import { FormField } from '../components/ui/FormControls';
 import { EmptyState, LoadingSkeleton } from '../components/ui/Feedback';
 import { PageHeader } from '../components/ui/NavigationUI';
+import { exerciseApi } from '../services/exerciseApi';
 import { glucoseApi } from '../services/glucoseApi';
+import { healthProfileApi, progressApi } from '../services/nutritionApi';
+import type { ExerciseWeeklyStats } from '../types/exercise';
 import type {
   GlucoseRecord,
   GlucoseStats,
   GlucoseUnitType,
   MeasurementContextType,
 } from '../types/glucose';
+import type { HealthProfile, NutritionProgressResponse } from '../types/nutrition';
 
 const MGDL_PER_MMOL = 18.0182;
 
@@ -98,6 +105,9 @@ export function HealthTrackingPage() {
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<GlucoseRecord[]>([]);
   const [stats, setStats] = useState<GlucoseStats | null>(null);
+  const [profile, setProfile] = useState<HealthProfile | null>(null);
+  const [exerciseStats, setExerciseStats] = useState<ExerciseWeeklyStats | null>(null);
+  const [nutritionProgress, setNutritionProgress] = useState<NutritionProgressResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Create form state
@@ -134,18 +144,24 @@ export function HealthTrackingPage() {
       setLoading(true);
       setLoadError(null);
       try {
-        const [listRes, statsRes] = await Promise.all([
+        const [listRes, statsRes, hpRes, exRes, progRes] = await Promise.all([
           glucoseApi.listByUser(userId, {
             context: ctx || undefined,
             limit: 100,
           }),
           glucoseApi.getStats(userId, unit),
+          healthProfileApi.getMe().catch(() => null),
+          exerciseApi.getStats(7).catch(() => null),
+          progressApi.getProgress().catch(() => null),
         ]);
         setRecords(listRes);
         setStats(statsRes);
+        setProfile(hpRes);
+        setExerciseStats(exRes);
+        setNutritionProgress(progRes);
       } catch (err) {
         setLoadError(
-          err instanceof Error ? err.message : 'Không thể tải dữ liệu đường huyết từ máy chủ.'
+          err instanceof Error ? err.message : 'Không thể tải dữ liệu đường huyết. Vui lòng thử lại.'
         );
       } finally {
         setLoading(false);
@@ -321,6 +337,13 @@ export function HealthTrackingPage() {
   const bandTop = yFor(targetHigh);
   const bandBottom = yFor(targetLow);
 
+  const latestRecord = records[0] ?? null;
+  const latestMmol = latestRecord
+    ? latestRecord.unit === 'mmol/L'
+      ? latestRecord.glucose_value
+      : latestRecord.glucose_value / MGDL_PER_MMOL
+    : null;
+
   return (
     <AppLayout
       breadcrumbs={[
@@ -328,11 +351,37 @@ export function HealthTrackingPage() {
         { label: 'Theo dõi sức khỏe' },
       ]}
     >
+      {/* Printable Clinical Summary Header (visible when printing / saving PDF for doctor visit) */}
+      <section className="dc-print-only dc-card" style={{ marginBottom: 16 }}>
+        <h1 style={{ fontSize: 20, marginBottom: 4 }}>
+          BÁO CÁO TỰ THEO DÕI ĐÁI THÁO ĐƯỜNG TYPE 2 — DIABETES CARE
+        </h1>
+        <div style={{ fontSize: 13, color: '#334155', marginBottom: 8 }}>
+          Người bệnh: <strong>{user.full_name}</strong> ({user.email}) · Ngày xuất:{' '}
+          <strong>{new Date().toLocaleDateString('vi-VN')}</strong>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, fontSize: 12.5 }}>
+          <div>
+            <strong>Hồ sơ:</strong> BMI {profile?.bmi ?? '—'} · Mục tiêu{' '}
+            {profile?.target_energy_kcal ? `${Math.round(profile.target_energy_kcal)} kcal/ngày` : '—'}
+          </div>
+          <div>
+            <strong>Dinh dưỡng (30 ngày):</strong> Tuân thủ{' '}
+            {nutritionProgress ? `${Math.round(nutritionProgress.summary.meal_logging_rate * 100)}%` : '—'} (
+            {nutritionProgress?.summary.total_meals_logged ?? 0} bữa đã ghi)
+          </div>
+          <div>
+            <strong>Vận động (7 ngày):</strong> {exerciseStats?.total_duration_minutes ?? 0} / 150 phút WHO (
+            {exerciseStats?.total_sessions ?? 0} buổi)
+          </div>
+        </div>
+      </section>
+
       <PageHeader
         title="Theo dõi đường huyết"
-        subtitle="Ghi nhận, thống kê và theo dõi xu hướng đường huyết mao mạch cho người bệnh ĐTĐ Type 2"
+        subtitle="Ghi nhận, thống kê TIR / GMI và xuất báo cáo tái khám cho người bệnh ĐTĐ Type 2"
         actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="dc-no-print" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: 'var(--dc-text-secondary)' }}>Đơn vị hiển thị:</span>
             <SecondaryButton
               size="sm"
@@ -348,9 +397,32 @@ export function HealthTrackingPage() {
             >
               mg/dL
             </SecondaryButton>
+            <PrimaryButton
+              size="sm"
+              icon={<Printer size={14} />}
+              onClick={() => window.print()}
+            >
+              In / Xuất PDF tái khám
+            </PrimaryButton>
           </div>
         }
       />
+
+      {/* Immediate Closed-Loop Emergency Guidance for Hypoglycemia / Severe Hyperglycemia */}
+      {latestMmol !== null && latestMmol < 3.9 && latestRecord && (
+        <WarningCard level="critical" title="CẢNH BÁO HẠ ĐƯỜNG HUYẾT (< 3,9 mmol/L) — ÁP DỤNG QUY TẮC 15–15">
+          Chỉ số đo gần nhất là <strong>{latestRecord.glucose_value} {latestRecord.unit}</strong> (
+          {formatDateTimeVi(latestRecord.measured_at)}). Hãy <strong>ngừng ngay mọi vận động</strong>, bổ sung ngay{' '}
+          <strong>15g đường hấp thu nhanh</strong> (1/2 ly nước trái cây, 3–4 viên đường glucose hoặc 1 thìa mật ong), nghỉ ngơi và đo lại sau 15 phút. Nếu không cải thiện, hãy liên hệ cơ sở y tế ngay.
+        </WarningCard>
+      )}
+
+      {latestMmol !== null && latestMmol >= 13.9 && latestRecord && (
+        <WarningCard level="critical" title="CẢNH BÁO ĐƯỜNG HUYẾT RẤT CAO (>= 13,9 mmol/L)">
+          Chỉ số đo gần nhất là <strong>{latestRecord.glucose_value} {latestRecord.unit}</strong> (
+          {formatDateTimeVi(latestRecord.measured_at)}). Tránh tập thể dục cường độ mạnh khi đường huyết cao, uống đủ nước lọc và liên hệ bác sĩ điều trị nếu xuất hiện mệt lả, buồn nôn hoặc khó thở.
+        </WarningCard>
+      )}
 
       <WarningCard level="info" title="Ngưỡng tham khảo tự theo dõi (ADA / Bộ Y tế)">
         Đường huyết đói/trước ăn mục tiêu: <strong>3.9 – 7.2 mmol/L (70 – 130 mg/dL)</strong> · Sau ăn 2 giờ:{' '}
@@ -364,50 +436,79 @@ export function HealthTrackingPage() {
         </WarningCard>
       )}
 
-      {/* 1. Stats Cards */}
+      {/* 1. Stats Cards + Clinical Diabetes Metrics (TIR, Fasting vs Post-meal, GMI) */}
       {loading ? (
         <LoadingSkeleton rows={3} />
       ) : (
-        <section className="dc-grid-4">
-          <StatCard
-            label="Đường huyết trung bình"
-            value={stats?.avg_value != null ? stats.avg_value : 'Chưa có'}
-            unit={stats?.avg_value != null ? stats.unit : undefined}
-            subtitle={avgStatus ? `Đánh giá chung: ${avgStatus.label}` : 'Chưa có lần đo nào'}
-            icon={<Droplets size={18} />}
-            tone={
-              avgStatus?.tone === 'success'
-                ? 'primary'
-                : avgStatus?.tone === 'warning' || avgStatus?.tone === 'danger'
-                  ? 'warning'
-                  : 'secondary'
-            }
-          />
-          <StatCard
-            label="Chỉ số cao nhất"
-            value={stats?.max_value != null ? stats.max_value : '—'}
-            unit={stats?.max_value != null ? stats.unit : undefined}
-            subtitle="Mức đỉnh ghi nhận"
-            icon={<ArrowUpRight size={18} />}
-            tone="warning"
-          />
-          <StatCard
-            label="Chỉ số thấp nhất"
-            value={stats?.min_value != null ? stats.min_value : '—'}
-            unit={stats?.min_value != null ? stats.unit : undefined}
-            subtitle="Mức đáy ghi nhận"
-            icon={<ArrowDownRight size={18} />}
-            tone="secondary"
-          />
-          <StatCard
-            label="Tổng số lần đo"
-            value={stats?.count ?? 0}
-            unit="lần"
-            subtitle={stats && stats.count > 0 ? 'Đã đồng bộ trên PostgreSQL' : 'Hãy thêm lần đo đầu tiên'}
-            icon={<Activity size={18} />}
-            tone="primary"
-          />
-        </section>
+        <>
+          <section className="dc-grid-4">
+            <StatCard
+              label="Đường huyết trung bình"
+              value={stats?.avg_value != null ? stats.avg_value : 'Chưa có'}
+              unit={stats?.avg_value != null ? stats.unit : undefined}
+              subtitle={avgStatus ? `Đánh giá chung: ${avgStatus.label}` : 'Chưa có lần đo nào'}
+              icon={<Droplets size={18} />}
+              tone={
+                avgStatus?.tone === 'success'
+                  ? 'primary'
+                  : avgStatus?.tone === 'warning' || avgStatus?.tone === 'danger'
+                    ? 'warning'
+                    : 'secondary'
+              }
+            />
+            <StatCard
+              label="Tỷ lệ đạt mục tiêu (TIR)"
+              value={stats?.time_in_range_pct != null ? `${stats.time_in_range_pct}%` : '—'}
+              subtitle="Trong khoảng 3.9 – 10.0 mmol/L (Mục tiêu >= 70%)"
+              icon={<Target size={18} />}
+              tone={
+                stats?.time_in_range_pct != null && stats.time_in_range_pct >= 70
+                  ? 'primary'
+                  : 'warning'
+              }
+            />
+            <StatCard
+              label="Đói TB / Sau ăn 2h TB"
+              value={
+                stats?.fasting_avg != null || stats?.post_meal_avg != null
+                  ? `${stats?.fasting_avg ?? '—'} / ${stats?.post_meal_avg ?? '—'}`
+                  : '—'
+              }
+              unit={stats?.fasting_avg != null || stats?.post_meal_avg != null ? stats.unit : undefined}
+              subtitle="Tách riêng lúc đói (< 7.2) & sau ăn (< 10.0)"
+              icon={<ShieldCheck size={18} />}
+              tone="secondary"
+            />
+            <StatCard
+              label="HbA1c ước tính (GMI)"
+              value={stats?.estimated_hba1c != null ? `${stats.estimated_hba1c}%` : 'Cần >= 3 lần đo'}
+              subtitle={
+                stats && stats.count > 0
+                  ? `Từ ${stats.count} lần đo (Min ${stats.min_value} · Max ${stats.max_value} ${stats.unit})`
+                  : 'Công thức GMI tham khảo (không thay xét nghiệm)'
+              }
+              icon={<Activity size={18} />}
+              tone="primary"
+            />
+          </section>
+
+          <section className="dc-grid-2 dc-no-print" style={{ marginTop: -4 }}>
+            <div className="dc-card dc-card-compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13.5 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--dc-text-secondary)' }}>
+                <ArrowUpRight size={15} color="#D97706" />
+                Số lần rất cao (&ge; 13.9 mmol/L):
+              </span>
+              <strong>{stats?.hyper_count ?? 0} lần</strong>
+            </div>
+            <div className="dc-card dc-card-compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13.5 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--dc-text-secondary)' }}>
+                <ArrowDownRight size={15} color="#DC2626" />
+                Số lần hạ đường huyết (&lt; 3.9 mmol/L):
+              </span>
+              <strong>{stats?.hypo_count ?? 0} lần</strong>
+            </div>
+          </section>
+        </>
       )}
 
       {/* 2. Create Form + 3. Trend Chart */}

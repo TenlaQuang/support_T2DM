@@ -332,14 +332,17 @@ def list_weight_records(
     return list(db.scalars(stmt).all())
 
 
+VN_TZ = timezone(timedelta(hours=7))
+
+
 def get_nutrition_progress(
     db: Session,
     user_id: uuid.UUID,
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
 ) -> NutritionProgressResponse:
-    """Aggregate adherence, planned-vs-actual nutrition trends, and weight history for period."""
-    end_day = date_to or datetime.now(timezone.utc).date()
+    """Aggregate adherence, planned-vs-actual nutrition trends (VN UTC+7 aligned), and weight history for period."""
+    end_day = date_to or datetime.now(VN_TZ).date()
     start_day = date_from or (end_day - timedelta(days=29))
 
     if start_day > end_day:
@@ -380,9 +383,9 @@ def get_nutrition_progress(
         round(total_meals_logged / total_tracked, 4) if total_tracked > 0 else 0.0
     )
 
-    # 2. Aggregate planned meals (latest recommendation per (day, meal_type))
-    start_dt = datetime(start_day.year, start_day.month, start_day.day, 0, 0, 0, tzinfo=timezone.utc)
-    end_dt = datetime(end_day.year, end_day.month, end_day.day, 0, 0, 0, tzinfo=timezone.utc) + timedelta(days=1)
+    # 2. Aggregate planned meals (aligned to VN_TZ UTC+7 and input_snapshot.target_date)
+    start_dt = datetime(start_day.year, start_day.month, start_day.day, 0, 0, 0, tzinfo=VN_TZ) - timedelta(days=1)
+    end_dt = datetime(end_day.year, end_day.month, end_day.day, 0, 0, 0, tzinfo=VN_TZ) + timedelta(days=2)
 
     recs_stmt = (
         select(MealRecommendation)
@@ -397,7 +400,23 @@ def get_nutrition_progress(
 
     latest_planned: Dict[tuple, MealRecommendationResponse] = {}
     for rec in recs:
-        rec_day = rec.generated_at.astimezone(timezone.utc).date()
+        snap = rec.input_snapshot if isinstance(rec.input_snapshot, dict) else {}
+        snap_date_raw = snap.get("target_date")
+        rec_day: Optional[date] = None
+        if snap_date_raw:
+            try:
+                rec_day = date.fromisoformat(str(snap_date_raw))
+            except ValueError:
+                rec_day = None
+        if rec_day is None:
+            gen_dt = rec.generated_at
+            if gen_dt.tzinfo is None:
+                gen_dt = gen_dt.replace(tzinfo=timezone.utc)
+            rec_day = gen_dt.astimezone(VN_TZ).date()
+
+        if rec_day < start_day or rec_day > end_day:
+            continue
+
         key = (rec_day, rec.meal_type)
         if key not in latest_planned:
             latest_planned[key] = MealRecommendationResponse.model_validate(

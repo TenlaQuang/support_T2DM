@@ -522,6 +522,98 @@ def test_constraint_engine_structured_allergens_and_keyword_fallback():
     assert "Đậu phộng luộc nhạt" not in [f.name for f in res_peanut]
 
 
+def test_meal_composer_avoid_food_ids_diversifies_lunch_and_dinner():
+    """Verify strong anti-repeat penalty rotates dinner onto distinct foods from lunch."""
+    s1 = _make_dummy_food("Cơm gạo lứt", "staple", 35, 4, 1, fiber=3.5, gi=50, gl=17)
+    s2 = _make_dummy_food("Khoai lang luộc", "staple", 30, 2, 0.2, fiber=3.8, gi=48, gl=14)
+    p1 = _make_dummy_food("Ức gà không da luộc", "protein", 0, 28, 2.5, fiber=0, gi=0, gl=0)
+    p2 = _make_dummy_food("Cá hồi áp chảo", "protein", 0, 24, 5.0, fiber=0, gi=0, gl=0)
+    v1 = _make_dummy_food("Bông cải xanh luộc", "vegetables", 6, 3, 0.4, fiber=3.5, gi=15, gl=1)
+    v2 = _make_dummy_food("Rau muống luộc", "vegetables", 4, 3, 0.3, fiber=3.2, gi=15, gl=1)
+    v3 = _make_dummy_food("Bí xanh luộc", "vegetables", 4, 1, 0.2, fiber=2.5, gi=15, gl=1)
+    v4 = _make_dummy_food("Cải thìa luộc", "vegetables", 3, 2, 0.2, fiber=2.8, gi=15, gl=1)
+
+    pool = [s1, s2, p1, p2, v1, v2, v3, v4]
+    lunch_items, _, _ = MealComposer.compose(candidate_foods=pool, meal_type="lunch")
+    lunch_ids = {it.food_id for it in lunch_items}
+
+    dinner_items, _, _ = MealComposer.compose(
+        candidate_foods=pool,
+        meal_type="dinner",
+        avoid_food_ids=lunch_ids,
+    )
+    dinner_ids = {it.food_id for it in dinner_items}
+    assert lunch_ids.isdisjoint(dinner_ids), f"Expected distinct dinner foods, overlap={lunch_ids & dinner_ids}"
+
+
+def test_meal_composer_variation_seed_and_date_rotate_safe_pool():
+    """Verify variation_seed / target_date rotates across top-scoring safe candidates deterministically."""
+    from datetime import date
+
+    staples = [
+        _make_dummy_food("Cơm gạo lứt", "staple", 34, 4, 1, fiber=3.5, gi=50, gl=16),
+        _make_dummy_food("Khoai lang hấp", "staple", 30, 2, 0.3, fiber=3.8, gi=48, gl=14),
+        _make_dummy_food("Yến mạch nguyên cám", "staple", 28, 5, 2.5, fiber=4.2, gi=52, gl=13),
+    ]
+    proteins = [
+        _make_dummy_food("Ức gà luộc", "protein", 0, 26, 2.5, fiber=0, gi=0, gl=0),
+        _make_dummy_food("Cá thu hấp", "protein", 0, 24, 4.5, fiber=0, gi=0, gl=0),
+        _make_dummy_food("Đậu phụ hấp", "protein", 2, 12, 4.0, fiber=1.5, gi=15, gl=1),
+    ]
+    vegs = [
+        _make_dummy_food("Bông cải xanh", "vegetables", 6, 3, 0.4, fiber=3.5, gi=15, gl=1),
+        _make_dummy_food("Cải ngọt luộc", "vegetables", 4, 2, 0.3, fiber=3.0, gi=15, gl=1),
+        _make_dummy_food("Su su luộc", "vegetables", 5, 1, 0.2, fiber=2.8, gi=20, gl=1),
+    ]
+    pool = staples + proteins + vegs
+
+    day1, _, _ = MealComposer.compose(
+        candidate_foods=pool, meal_type="lunch", target_date=date(2026, 12, 14), variation_seed=0
+    )
+    day2, _, _ = MealComposer.compose(
+        candidate_foods=pool, meal_type="lunch", target_date=date(2026, 12, 15), variation_seed=0
+    )
+    var2, _, _ = MealComposer.compose(
+        candidate_foods=pool, meal_type="lunch", target_date=date(2026, 12, 14), variation_seed=1
+    )
+
+    assert {i.food_id for i in day1} != {i.food_id for i in day2}
+    assert {i.food_id for i in day1} != {i.food_id for i in var2}
+
+
+def test_meal_composer_caps_fat_oil_to_one_and_excludes_from_snack():
+    """Verify bridging never adds 2 cooking oils to a main meal and never adds cooking oil to snacks."""
+    staple = _make_dummy_food("Cơm gạo lứt", "staple", 34, 4, 1, fiber=3.5, gi=50, gl=16)
+    protein = _make_dummy_food("Ức gà luộc", "protein", 0, 24, 2.0, fiber=0, gi=0, gl=0)
+    veg = _make_dummy_food("Bông cải xanh", "vegetables", 6, 3, 0.4, fiber=3.5, gi=15, gl=1)
+    oil1 = _make_dummy_food("Dầu ô liu nguyên chất", "fat_oil", 0, 0, 10.0, fiber=0, gi=0, gl=0)
+    oil2 = _make_dummy_food("Dầu thực vật", "fat_oil", 0, 0, 10.0, fiber=0, gi=0, gl=0)
+    fruit = _make_dummy_food("Quả ổi", "fruits", 8, 2, 0.8, fiber=4.5, gi=30, gl=3)
+    nuts = _make_dummy_food("Hạnh nhân rang nhạt", "snack", 3, 6, 12.0, fiber=3.5, gi=15, gl=1)
+
+    pool = [staple, protein, veg, oil1, oil2, fruit, nuts]
+
+    # Main meal needing extra kcal: at most 1 fat_oil item
+    lunch_items, _, _ = MealComposer.compose(
+        candidate_foods=pool,
+        meal_type="lunch",
+        custom_target=NutritionTarget(target_energy_kcal=650.0, max_carbohydrate_g=55.0),
+    )
+    lunch_oils = [i for i in lunch_items if i.category == "fat_oil"]
+    assert len(lunch_oils) <= 1
+
+    # Snack needing extra kcal: zero fat_oil items (uses nuts instead)
+    snack_items, _, _ = MealComposer.compose(
+        candidate_foods=pool,
+        meal_type="snack",
+        custom_target=NutritionTarget(target_energy_kcal=200.0, max_carbohydrate_g=20.0),
+    )
+    snack_oils = [i for i in snack_items if i.category == "fat_oil"]
+    assert len(snack_oils) == 0
+    assert any(i.food_name == "Hạnh nhân rang nhạt" for i in snack_items)
+
+
+
 
 
 

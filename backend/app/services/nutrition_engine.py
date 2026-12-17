@@ -1,6 +1,7 @@
 import math
 import re
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import List, Optional, Set, Tuple
 
@@ -547,6 +548,60 @@ class MealComposer:
         "và cần tham khảo ý kiến bác sĩ hoặc chuyên gia dinh dưỡng khi điều chỉnh chế độ ăn cá nhân."
     )
 
+    MEAL_TYPE_SEED_OFFSETS = {
+        "breakfast": 0,
+        "lunch": 1,
+        "dinner": 2,
+        "snack": 3,
+    }
+    ANTI_REPEAT_PENALTY = 22.0
+
+    @classmethod
+    def _compute_rotation_seed(
+        cls,
+        meal_type: MealType,
+        target_date: Optional[date],
+        variation_seed: Optional[int],
+    ) -> Optional[int]:
+        if target_date is None and variation_seed is None:
+            return None
+        day_part = target_date.toordinal() if target_date is not None else 0
+        var_part = int(variation_seed or 0) * 5
+        meal_part = cls.MEAL_TYPE_SEED_OFFSETS.get(meal_type, 0)
+        return day_part + var_part + meal_part
+
+    @staticmethod
+    def _pick_diverse_items(
+        pool: List[Tuple[Food, float, List[str], Optional[str]]],
+        count: int,
+        seed_int: Optional[int],
+        score_band: float = 14.0,
+        max_pool: int = 6,
+    ) -> List[Tuple[Food, float, List[str], Optional[str]]]:
+        """Deterministically pick `count` distinct items from the top-scoring safe band."""
+        if not pool or count <= 0:
+            return []
+        if seed_int is None or len(pool) <= count:
+            return pool[:count]
+
+        top_score = pool[0][1]
+        eligible = [item for item in pool if item[1] >= top_score - score_band][:max_pool]
+        if len(eligible) <= count:
+            return pool[:count]
+
+        n = len(eligible)
+        start = seed_int % n
+        picked: List[Tuple[Food, float, List[str], Optional[str]]] = []
+        picked_ids: Set[uuid.UUID] = set()
+        for step in range(n):
+            cand = eligible[(start + step) % n]
+            if cand[0].id not in picked_ids:
+                picked.append(cand)
+                picked_ids.add(cand[0].id)
+                if len(picked) >= count:
+                    break
+        return picked
+
     @classmethod
     def compose(
         cls,
@@ -556,6 +611,8 @@ class MealComposer:
         custom_target: Optional[NutritionTarget] = None,
         low_sodium_required: bool = False,
         avoid_food_ids: Optional[Set[uuid.UUID]] = None,
+        target_date: Optional[date] = None,
+        variation_seed: Optional[int] = None,
     ) -> Tuple[List[RecommendedFoodItem], str, List[str]]:
         # 0. Guard against empty candidate list (all foods filtered out by safety constraints)
         if not candidate_foods:
@@ -570,7 +627,10 @@ class MealComposer:
             ]
             return [], meal_eval, safety_notes
 
-        # 1. Score all candidates
+        avoid_set: Set[uuid.UUID] = set(avoid_food_ids or set())
+        rotation_seed = cls._compute_rotation_seed(meal_type, target_date, variation_seed)
+
+        # 1. Score all candidates (apply strong soft anti-repeat penalty while keeping items as safe fallback)
         scored_items: List[Tuple[Food, float, List[str], Optional[str]]] = []
         for food in candidate_foods:
             score, reasons, warning = NutritionScoringEngine.score_item(
@@ -578,12 +638,12 @@ class MealComposer:
                 preference=preference,
                 low_sodium_required=low_sodium_required,
             )
-            if avoid_food_ids and food.id in avoid_food_ids:
-                score = round(max(0.0, score - 6.0), 1)
+            if avoid_set and food.id in avoid_set:
+                score = round(max(0.0, score - cls.ANTI_REPEAT_PENALTY), 1)
             scored_items.append((food, score, reasons, warning))
 
-        # Sort items descending by score
-        scored_items.sort(key=lambda x: x[1], reverse=True)
+        # Sort items descending by score (stable secondary sort by name for deterministic rotation)
+        scored_items.sort(key=lambda x: (-x[1], (x[0].name or "").lower()))
 
         selected_tuples: List[Tuple[Food, float, List[str], Optional[str]]] = []
         safety_notes: List[str] = []
@@ -596,13 +656,15 @@ class MealComposer:
             vegetables = [item for item in scored_items if item[0].category == "vegetables"]
 
             if staples:
-                selected_tuples.append(staples[0])
+                selected_tuples.extend(cls._pick_diverse_items(staples, 1, rotation_seed))
             if proteins:
-                selected_tuples.append(proteins[0])
+                p_seed = (rotation_seed + 1) if rotation_seed is not None else None
+                selected_tuples.extend(cls._pick_diverse_items(proteins, 1, p_seed))
             if vegetables:
-                selected_tuples.append(vegetables[0])
-                if len(vegetables) > 1:
-                    selected_tuples.append(vegetables[1])
+                v_seed = (rotation_seed + 2) if rotation_seed is not None else None
+                selected_tuples.extend(
+                    cls._pick_diverse_items(vegetables, min(2, len(vegetables)), v_seed)
+                )
 
         elif meal_type == "breakfast":
             # Breakfast: pick complementary items from staple/dairy/protein/fruits (avoiding heavy stews/soups when lighter options exist)
@@ -620,15 +682,25 @@ class MealComposer:
             ordered_breakfast = light_breakfast + [
                 item for item in breakfast_candidates if item not in light_breakfast
             ]
-            categories_seen = set()
+            # Group by category and pick top diverse representative per category
+            by_cat: dict[str, List[Tuple[Food, float, List[str], Optional[str]]]] = {}
             for item in ordered_breakfast:
-                cat = item[0].category
-                if cat not in categories_seen:
-                    selected_tuples.append(item)
-                    categories_seen.add(cat)
+                by_cat.setdefault(item[0].category, []).append(item)
+
+            # Determine category order by best score in each category
+            cat_order = sorted(
+                by_cat.keys(),
+                key=lambda c: (-by_cat[c][0][1], c),
+            )
+            for idx, cat in enumerate(cat_order):
+                c_seed = (rotation_seed + idx) if rotation_seed is not None else None
+                picked = cls._pick_diverse_items(by_cat[cat], 1, c_seed)
+                if picked:
+                    selected_tuples.append(picked[0])
                 if len(selected_tuples) >= 2:
                     break
-            # If personalized breakfast target is higher than 1.5x of 2 items, add a 3rd complementary item
+
+            # If personalized breakfast target is higher than 1.45x of 2 items, add a 3rd complementary item
             # (e.g. dairy/fruit/protein) before scaling to avoid unnecessary 2.0x portion clamping
             if (
                 custom_target
@@ -637,23 +709,33 @@ class MealComposer:
                 and sum(float(t[0].energy_kcal) for t in selected_tuples) * 1.45
                 < float(custom_target.target_energy_kcal)
             ):
-                for item in ordered_breakfast:
-                    cat = item[0].category
-                    if cat not in categories_seen:
-                        selected_tuples.append(item)
-                        categories_seen.add(cat)
-                        break
+                chosen_cats = {t[0].category for t in selected_tuples}
+                for idx, cat in enumerate(cat_order):
+                    if cat not in chosen_cats:
+                        c_seed = (rotation_seed + idx + 2) if rotation_seed is not None else None
+                        picked = cls._pick_diverse_items(by_cat[cat], 1, c_seed)
+                        if picked:
+                            selected_tuples.append(picked[0])
+                            break
 
         elif meal_type == "snack":
-            # Snack: 1 healthy low-GL item (fruits, snack, dairy)
-            snack_candidates = [
+            # Snack: strongly prefer true snack categories (fruits, snack, dairy) first;
+            # only fall back to other low-carb items (<= 20g carb, excluding cooking oil) if none exist
+            primary_snacks = [
                 item
                 for item in scored_items
                 if item[0].category in ["fruits", "snack", "dairy"]
-                or (item[0].carbohydrate_g is not None and float(item[0].carbohydrate_g) <= 20.0)
             ]
-            if snack_candidates:
-                selected_tuples.append(snack_candidates[0])
+            fallback_snacks = [
+                item
+                for item in scored_items
+                if item[0].category not in ["fruits", "snack", "dairy", "fat_oil"]
+                and item[0].carbohydrate_g is not None
+                and float(item[0].carbohydrate_g) <= 20.0
+            ]
+            snack_pool = primary_snacks or fallback_snacks
+            if snack_pool:
+                selected_tuples.extend(cls._pick_diverse_items(snack_pool, 1, rotation_seed))
 
         # Fallback if specific category was empty: pick top items from safe candidates
         if not selected_tuples and scored_items:
@@ -701,13 +783,20 @@ class MealComposer:
             cur_carb = sum(f.carbohydrate_g for f in selected_foods)
             cur_sodium = sum((f.sodium_mg or 0.0) for f in selected_foods)
 
-            if cur_kcal < target_kcal * 0.96:
+            if cur_kcal < target_kcal * 0.995:
                 if meal_type in ["lunch", "dinner"]:
                     cat_priority = {"fat_oil": 0, "protein": 1, "snack": 2, "dairy": 3}
+                    max_fat_oil_items = 1
                 elif meal_type == "breakfast":
-                    cat_priority = {"protein": 0, "dairy": 1, "fat_oil": 2, "snack": 3}
+                    cat_priority = {"protein": 0, "dairy": 1, "snack": 2, "fat_oil": 3}
+                    max_fat_oil_items = 1
                 else:
-                    cat_priority = {"snack": 0, "fat_oil": 1, "dairy": 2, "fruits": 3}
+                    # Snack: strongly prefer natural healthy snacks/dairy/fruits/protein;
+                    # allow at most 1 fat_oil ONLY as last-resort safety-floor fallback when non-oil snacks cannot reach target
+                    cat_priority = {"snack": 0, "dairy": 1, "fruits": 2, "protein": 3, "fat_oil": 4}
+                    max_fat_oil_items = 1
+
+                fat_oil_count = sum(1 for f in selected_foods if f.category == "fat_oil")
 
                 extras = [
                     t for t in scored_items
@@ -715,12 +804,25 @@ class MealComposer:
                     and t[0].category in cat_priority
                     and float(t[0].energy_kcal) > 0
                 ]
-                extras.sort(key=lambda t: (cat_priority[t[0].category], -t[1]))
+                # Prefer category priority (natural snacks before oil), non-repeated items, then highest score
+                extras.sort(
+                    key=lambda t: (
+                        cat_priority[t[0].category],
+                        1 if t[0].id in avoid_set else 0,
+                        -t[1],
+                    )
+                )
 
                 for cand_tuple in extras:
-                    if cur_kcal >= target_kcal * 0.99:
+                    if cur_kcal >= target_kcal * 1.0:
                         break
                     cand = cand_tuple[0]
+                    if cand.category == "fat_oil":
+                        if fat_oil_count >= max_fat_oil_items:
+                            continue
+                        # For snacks, only use fat_oil if non-oil items failed to reach 96% of target
+                        if meal_type == "snack" and cur_kcal >= target_kcal * 0.96:
+                            continue
                     gap_kcal = target_kcal - cur_kcal
                     base_kcal = float(cand.energy_kcal)
                     base_carb = float(cand.carbohydrate_g)
@@ -757,6 +859,7 @@ class MealComposer:
 
                     comp_item = cls._to_recommended_item(cand_tuple, multiplier=mult)
                     if cand.category == "fat_oil":
+                        fat_oil_count += 1
                         comp_item.reasons.append(
                             "Bổ sung chất béo lành mạnh trong chế biến để đạt mức năng lượng an toàn"
                         )

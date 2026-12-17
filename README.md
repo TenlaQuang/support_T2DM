@@ -17,47 +17,64 @@
 ## 2. Hướng dẫn cài đặt và chạy dự án (Windows / PowerShell)
 
 ### Bước 1: Chuẩn bị Database PostgreSQL
-1. Đảm bảo PostgreSQL Server đang chạy (mặc định cổng `5432`) và đã tạo database `diabetes_ai_dev`.
+1. Đảm bảo PostgreSQL Server local đang chạy (cổng mặc định `5432`) và tạo database trống tên `diabetes_ai_dev`:
+   - Qua **pgAdmin 4**: chuột phải vào **Databases** trên server local (vd. `PostgreSQL 18`) → **Create** → **Database...** → nhập `diabetes_ai_dev` → **Save**.
+   - Hoặc qua `psql`: `CREATE DATABASE diabetes_ai_dev;`
 2. Tạo file cấu hình môi trường cho Backend:
    ```powershell
    Copy-Item backend\.env.example backend\.env
    ```
-   Mở `backend\.env` và sửa `YOUR_PASSWORD` thành mật khẩu PostgreSQL của bạn (ví dụ: `1511`):
+   Mở `backend\.env`, thay `YOUR_PASSWORD` bằng mật khẩu PostgreSQL của bạn (ví dụ: `1511`) và đặt `SECRET_KEY` bất kỳ (>= 32 ký tự):
    ```env
    DATABASE_URL=postgresql+psycopg://postgres:1511@localhost:5432/diabetes_ai_dev
    ```
+   *(Tùy chọn cho chức năng Tư vấn AI dùng Gemini thật: lấy API key miễn phí tại [Google AI Studio](https://aistudio.google.com/apikey) và điền vào `GEMINI_API_KEY=` trong `backend\.env`.)*
 
-### Bước 2: Chạy Backend (FastAPI)
-Mở Terminal 1 tại thư mục gốc `D:\NCKH-2026-2027`:
+### Bước 2: Cài Backend & chạy Migration
+Mở PowerShell tại thư mục gốc của dự án (dùng `python.exe -m ...` để tránh bị Windows Application Control / Smart App Control chặn các file `.exe` wrapper trong `.venv\Scripts\`):
 ```powershell
-# 1. Cài thư viện (nếu chưa cài)
-.\.venv\Scripts\pip.exe install -r backend\requirements.txt
+# 1. Tạo môi trường ảo và cài đầy đủ thư viện Backend + AI/RAG
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 
 # 2. Chạy Alembic migration tạo bảng
 cd backend
-..\.venv\Scripts\alembic.exe upgrade head
-
-# 3. Khởi động FastAPI server tại http://127.0.0.1:8000
-..\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+..\.venv\Scripts\python.exe -m alembic upgrade head
+cd ..
 ```
-- Tài liệu API tự động (Swagger UI): `http://127.0.0.1:8000/docs`
 
-### Bước 3: Chạy Frontend (React + Vite)
-Mở Terminal 2 tại thư mục gốc `D:\NCKH-2026-2027`:
+### Bước 3: Cài đặt Frontend
 ```powershell
 cd frontend
 npm install
 Copy-Item .env.example .env -ErrorAction SilentlyContinue
-npm run dev
+cd ..
 ```
-- Truy cập ứng dụng web tại địa chỉ hiển thị trên terminal (mặc định `http://localhost:5173`).
-- Đăng ký tài khoản mới hoặc đăng nhập, sau đó vào mục **Dinh dưỡng** trên Sidebar để sử dụng 9 trang của module Nutrition Recommendation.
+*(Lệnh `npm install` sẽ tự động chạy `postinstall` để copy MediaPipe WASM và tải model `pose_landmarker_lite.task` về `frontend/public/mediapipe/` giúp Phòng tập AI chạy ổn định cục bộ.)*
 
-### Bước 4: Chạy kiểm thử (Tests)
+### Bước 4: Khởi chạy dự án
+- **Cách 1 (Khuyên dùng — 1 lệnh cho cả Backend + Frontend):**
+  ```powershell
+  .\dev.bat
+  ```
+  Trình duyệt sẽ tự mở tại `http://localhost:5173` (Swagger UI tại `http://127.0.0.1:8001/docs`). Nhấn `Ctrl+C` để tắt cả hai.
+- **Cách 2 (Chạy riêng từng Terminal):**
+  - Terminal 1 (Backend):
+    ```powershell
+    cd backend
+    ..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
+    ```
+  - Terminal 2 (Frontend):
+    ```powershell
+    cd frontend
+    npm run dev
+    ```
+
+### Bước 5: Chạy kiểm thử (Tests)
 - **Kiểm tra Backend (`pytest`):**
   ```powershell
   cd backend
-  ..\.venv\Scripts\pytest.exe
+  ..\.venv\Scripts\python.exe -m pytest
   ```
 - **Kiểm tra Build Frontend (TypeScript + Vite):**
   ```powershell

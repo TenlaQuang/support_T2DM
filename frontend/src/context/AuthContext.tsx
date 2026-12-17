@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  AUTH_EXPIRED_EVENT,
   ApiError,
   authApi,
   clearStoredToken,
@@ -46,11 +47,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const currentUser = await authApi.me();
       setUser(currentUser);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
+      // Only wipe token when server explicitly rejects credentials (401/403).
+      // Preserve token on transient network/5xx glitches so users aren't unexpectedly logged out.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         clearStoredToken();
         setUser(null);
       } else {
-        clearStoredToken();
         setUser(null);
       }
     } finally {
@@ -61,6 +63,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void restoreSession();
   }, [restoreSession]);
+
+  useEffect(() => {
+    const onExpired = () => {
+      clearStoredToken();
+      setUser(null);
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
 
   const login = useCallback(async (payload: LoginPayload) => {
     const response = await authApi.login(payload);
